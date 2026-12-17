@@ -23,6 +23,22 @@ dialog.walk{width:min(628px,96%)}
 .walk .progress button{min-width:32px}
 .walk .entry{width:100%;display:grid;gap:4px;background:var(--panel);border-radius:5px;padding:11px 12px;text-align:left;font-size:14px}
 .walk .entry:hover:enabled{background:var(--hover);box-shadow:inset 2px 0 var(--accent)}
+.callPairs{display:grid;gap:5px}
+.callColumns,.walk .entry.callColumns{display:grid;grid-template-columns:1fr 18px 1fr 45px;gap:10px;align-items:center;width:100%}
+div.callColumns{padding-inline:12px}
+.callColumns .icon,.callColumns strong{color:var(--accent)}
+.callColumns>:last-child{text-align:right;font-size:12px}
+.callEnd{display:grid;gap:3px}
+.callEnd code{font:600 13px/1.45 var(--mono);overflow-wrap:anywhere}
+.callEnd small{font-size:12px;color:var(--muted);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;direction:rtl;text-align:left;unicode-bidi:plaintext}
+@media(max-width:510px){
+ div.callColumns{display:none}
+ .walk .entry.callColumns,.entry .callColumns{grid-template-columns:18px 1fr 40px;gap:4px}
+ .callEnd:first-child{grid-column:1/3}
+ .callColumns .icon{grid-row:2}
+ .callEnd:nth-child(3){grid-column:2;grid-row:2}
+ .callColumns strong{grid-column:3;grid-row:1/3}
+}
 .walk .private{white-space:pre-wrap;color:var(--muted);padding:0 10px;border-left:2px solid var(--edge)}
 .walk summary{cursor:pointer;color:var(--accent);padding-block:7px}
 .walk button{text-wrap:pretty}

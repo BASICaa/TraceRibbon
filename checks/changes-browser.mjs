@@ -13,7 +13,7 @@ export async function testChanges(app,root,messages,browser,reopen){
  const click=name=>f.getByRole('button',{name,exact:true}).click()
  const see=text=>$('#body').filter({hasText:text}).waitFor()
  const capture=async name=>{
-  assert.ok(await $('dialog').evaluate(e=>e.scrollWidth<=e.clientWidth))
+  assert.ok(await $('#dialog').evaluate(e=>e.scrollWidth<=e.clientWidth))
   if(process.env.FP_CAPTURE)await p.screenshot({path:join(process.env.FP_CAPTURE,name+'.png')})
  }
  await click('Debug')

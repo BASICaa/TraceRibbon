@@ -23,7 +23,7 @@ export async function testNavigation(app,root,messages,reopen){
  await $('#body .entry').first().waitFor()
  assert.equal(await $('#body .entry').count(),24)
  const first=await $('#body .entry').first().textContent()
- assert.match(first,/sales.*rules.fee.charge.*L\d+ · col/)
+ assert.match(first,/sales.*charge.*rules\/fee.py.*L\d+ · col/)
  await click('More sites')
  await $('#body .entry').first().filter({hasNotText:first}).waitFor()
  await click('Close')

@@ -129,7 +129,8 @@ function summaryControls(header,box,data,cite){
  const controls=el('div','summaryTools')
  header.append(controls)
  if(suggestion){
-  box.append(el('strong','','Codex suggestion · Unverified'),el('p','',suggestion.text))
+  rememberSummary(item,suggestion.text)
+  box.append(el('strong','','__HOST_NAME__ suggestion · Unverified'),el('p','',suggestion.text))
   for(const n of suggestion.lines){
    const link=button('L'+n,()=>cite(n))
    link.setAttribute('aria-label','Inspect citation at line '+n)
@@ -145,7 +146,7 @@ function summaryControls(header,box,data,cite){
      const fresh=await call('function',{symbol_id:item.id})
      if(data!==projection)return
      if(fresh.waiting){
-      $('notice').textContent='Waiting for Codex. Check again after the reply.'
+      $('notice').textContent='Waiting for __HOST_NAME__. Check again after the reply.'
       return
      }
      $('notice').textContent=fresh.suggestion?'':'Request expired. Review a new request to try again.'
@@ -167,11 +168,11 @@ function summaryControls(header,box,data,cite){
    body.append(el('small','',canSend?'Only this excerpt goes to the conversation. The suggestion stays in this session.':
     'Preview only. This host cannot send messages.'),el('pre','summaryPreview',message))
    if(!canSend)return
-   actions.append(action('Send to Codex',async()=>{
+   actions.append(action('Send to __HOST_NAME__',async()=>{
     try{
      const verified=await request('authorize',{ticket})
      if(verified.message!==message)throw Error('stale_snapshot')
-     const result=await rpc('ui/message',{role:'user',content:[{type:'text',text:message}]})
+     const result=await sendReviewed(message)
      if(!result||result.isError)throw Error('denied')
     }catch(e){
      try{await request('discard',{ticket})}catch{}
@@ -181,7 +182,7 @@ function summaryControls(header,box,data,cite){
     }
     data.waiting=true;update()
     dialog.close()
-    $('notice').textContent='After Codex replies, choose Check explanation. Requests expire in 15 minutes.'
+    $('notice').textContent='After __HOST_NAME__ replies, choose Check explanation. Requests expire in 15 minutes.'
    },'primary'))
   })
  }

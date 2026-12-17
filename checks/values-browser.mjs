@@ -13,7 +13,7 @@ export async function testValues(app,root,messages){
  const click=name=>f.getByRole('button',{name,exact:true}).click()
  const see=text=>$('#body').filter({hasText:text}).waitFor()
  const capture=async name=>{
-  assert.ok(await $('dialog').evaluate(e=>e.scrollWidth<=e.clientWidth))
+  assert.ok(await $('#dialog').evaluate(e=>e.scrollWidth<=e.clientWidth))
   if(process.env.FP_CAPTURE){
    mkdirSync(process.env.FP_CAPTURE,{recursive:true})
    await p.screenshot({path:join(process.env.FP_CAPTURE,name+'.png')})

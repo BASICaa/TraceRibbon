@@ -12,16 +12,19 @@ from .store import MapError, Store, digest, encode, linked, read_bytes
 
 EXCLUDED = {".git", ".hg", ".svn", ".flowpilot", ".flowpilot_vault", ".flow",
             ".venv", "venv", ".tox", ".nox", "__pycache__", "node_modules",
-            "build", "dist", "site-packages", ".mypy_cache", ".pytest_cache"}
+            "build", "dist", "site-packages", ".mypy_cache", ".pytest_cache",
+            ".cache", ".godot", ".import", ".next", ".nuxt", ".turbo", ".parcel-cache", ".vite", ".gradle",
+            ".agents", ".codex", ".env", "vendor", "coverage", "playwright-report", "test-results"}
 FILE_LIMIT = 2 * 1024 * 1024
 TOTAL_LIMIT = 64 * 1024 * 1024
 
 
-# Project only receives names. An explicit Web or .NET request can index supported files in memory.
+# Project only receives names. An explicit Web, Godot or .NET request can index supported files in memory.
 RESOURCE_TYPES = {
     ".js": "JavaScript", ".jsx": "JSX", ".ts": "TypeScript", ".tsx": "TSX",
     ".html": "HTML", ".css": "CSS", ".vue": "Vue", ".svg": "SVG", ".png": "Image",
     ".jpg": "Image", ".jpeg": "Image", ".webp": "Image", ".cs": "C#",
+    ".gd": "GDScript", ".tscn": "Godot scene", ".tres": "Godot resource",
     ".csproj": "Class library or project", ".sln": "Solution",
 }
 RESOURCE_LIMIT = 4096
@@ -35,12 +38,14 @@ def _resource_type(name, path):
         return None
     if ".generated." in parts[-1] or parts[-1].endswith((".min.css", ".min.js", ".d.ts", ".g.cs", ".g.i.cs", ".designer.cs")):
         return None
+    if parts[-1] == "project.godot":
+        return "Godot project"
     if parts[-1] in {"package.json", "pyproject.toml"}:
         return "Package manifest"
     return RESOURCE_TYPES.get(path.suffix.casefold())
 
 
-def _sources(store, consume, resources=None, *, web=None):
+def _sources(store, consume, resources=None, *, web=None, stamps=None):
     """Do not convert failed directory reads into a list of removed files."""
     store.check_root()
     hashes, skipped = {}, {}
@@ -62,6 +67,9 @@ def _sources(store, consume, resources=None, *, web=None):
                     skipped[name] = "link"
                 elif stat.S_ISDIR(info.st_mode):
                     visit(path)
+                elif stamps is not None:
+                    if path.suffix == ".py" or _resource_type(name, path) or name.endswith(".gd.uid"):
+                        stamps.append((name, info.st_size, info.st_mtime_ns, info.st_ino, info.st_nlink))
                 elif path.suffix == ".py":
                     if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
                         skipped[name] = "not a private regular file"
@@ -83,8 +91,10 @@ def _sources(store, consume, resources=None, *, web=None):
                     kind = _resource_type(name, path)
                     if kind and resources is not None:
                         resources[name] = kind
-                    if kind and web is not None:
-                        web(name, path, info)
+                    if web is not None:
+                        uid = name.endswith(".gd.uid") and _resource_type(name[:-4], path.with_suffix(""))
+                        if kind or uid or name == "tsconfig.json":
+                            web(name, path, info)
 
     try:
         visit(store.root)
@@ -153,8 +163,10 @@ class Project:
         if _sources(self.store, None, resources)[0] != expected:
             raise MapError("source_changed")
 
-    def refresh(self):
+    def refresh(self, *, expected_project=None):
         previous = self.read()
+        if expected_project is not None and (not previous or previous["project_id"] != expected_project):
+            raise MapError("wrong_project")
         prior = previous["index"] if previous else {}
         cache = prior.get("files", {})
         same_version = prior.get("analyzer") == analysis.ANALYZER

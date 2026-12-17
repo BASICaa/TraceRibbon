@@ -92,12 +92,17 @@ function areaContext(){
  }else if(items.some(n=>n.kind==='folder')){
   context.append(el('small','','Select a folder to inspect it. Double-click or press Enter to open.'))
  }
- if(projection.dotnet&&!s?.web){
+ if(projection.godot&&(!s||s.kind==='folder'||s.godot)){
+  const button=tool(s?.godot?'Inspect Godot links':'Explore Godot','code',()=>webOpen(s?.godot?s.id:null,null,0,'godot'))
+  button.title='Read Godot scenes, project settings and GDScript references locally'
+  context.append(button)
+ }
+ if(projection.dotnet&&!s?.web&&!s?.godot){
   const button=tool(s?.dotnet?'Inspect .NET links':'Explore .NET','code',()=>webOpen(s?.dotnet?s.id:null,null,0,'dotnet'))
   button.title='Read solution, project and C# declarations locally'
   context.append(button)
  }
- if(projection.web&&!s?.dotnet){
+ if(projection.web&&!s?.dotnet&&!s?.godot){
   const button=tool(s?.web?'Inspect web links':'Explore web','code',()=>webOpen(s?.web?s.id:null))
   button.title='Read supported web files locally and follow their static references'
   context.append(button)
@@ -214,6 +219,7 @@ function navigationBar(){
  bar.replaceChildren();context.replaceChildren();$('trail').replaceChildren()
  $('surface').classList.toggle('webMap',current?.op==='web')
  $('surface').classList.toggle('netMap',current?.args.layer==='dotnet')
+ $('surface').classList.toggle('godotMap',isGodot())
  configureWebSearch(current?.op==='web')
  if(!current)return
  if(stack.length||selected)$('focus').append(tool('← Back','back',back,true))
@@ -221,6 +227,10 @@ function navigationBar(){
  const trail=$('trail')
  const areas=current.args.level==='areas'
  context.classList.toggle('areaContext',areas)
+ const footer=document.querySelector('footer')
+ if(areas&&projection.godot&&!map.files){
+  footer.dataset.godot=projection.godot+(projection.limited?'+':'')+(projection.godot===1?' Godot file':' Godot files')+' · Project overview'
+ }else delete footer.dataset.godot
  if(areas){
   areaContext()
   if(stack.length||projection.trail.length)areaTrail(trail)
@@ -258,14 +268,43 @@ function navigationBar(){
 
  const grouped=pageEdges.filter(e=>e.count)
  const count=areas?projection.bundles:grouped.length
- if(!selected&&count)bar.insertBefore(tool('Call bundles · '+count,'bundles',()=>{
+ if(!selected&&count)bar.insertBefore(tool('Calls · '+count,'bundles',()=>{
   if(areas)return areaBundles()
-  sheet('Call bundles',closeWalk())
-  for(const e of grouped){
-   const label=id=>items.find(s=>s.id===id).name
-   body.append(button(label(e.source)+' → '+label(e.target)+' · '+e.count,()=>openBundle(e),'entry'))
-  }
+  callPairs(grouped)
  }),label)
+}
+function endpoint(s){
+ const name=s.kind==='module'?s.path.split('/').pop():
+  s.kind==='folder'?s.name.split('/').pop():s.name.split('.').slice(s.kind==='method'?-2:-1).join('.')
+ const part=el('span','callEnd')
+ part.append(el('code','',name))
+ if(s.path&&s.path!==name)part.append(el('small','',s.path))
+ part.title=s.name+(s.path?' · '+s.path:'')
+ return part
+}
+function callPairs(edges,total=edges.length,returnToCalls=()=>callPairs(edges,total)){
+ sheet('Who calls what?',closeWalk())
+ body.append(el('small','',total+(total===1?' connection':' connections')+' · Select a row to see the lines where the calls appear.'))
+ const filter=el('input')
+ filter.type='search';filter.placeholder='Filter by function, file or folder'
+ filter.setAttribute('aria-label','Filter calls on this page')
+ const list=el('div','callPairs')
+ const header=el('div','callColumns')
+ header.append(el('small','','Caller'),el('span'),el('small','','Target'),el('small','','Sites'))
+ body.append(filter,header,list)
+ const rows=edges.map(edge=>{
+  const get=(id,path)=>path?{kind:'folder',name:path,path}:items.find(s=>s.id===id)
+  const a=get(edge.source,edge.caller),b=get(edge.target,edge.callee)
+  const row=button('',()=>openBundle(edge,0,returnToCalls),'entry callColumns')
+  row.append(endpoint(a),icon('forward'),endpoint(b),el('strong','',edge.count))
+  row.setAttribute('aria-label',a.name+' → '+b.name+' · '+edge.count+' call sites')
+  list.append(row)
+  return {row,text:[a.name,a.path,b.name,b.path].join(' ').toLowerCase()}
+ })
+ filter.oninput=()=>{
+  for(const {row,text} of rows)row.hidden=!text.includes(filter.value.trim().toLowerCase())
+  $('feedback').textContent=rows.every(r=>r.row.hidden)?'No matching calls on this page.':''
+ }
 }
 function semanticStep(factor,scale,x,y){
  if(current?.op==='web'||!automatic||loading||current?.op==='route'||current?.op==='focus'||mode!=='map'||current?.op==='inspect'&&factor>1)return false
@@ -287,29 +326,31 @@ function semanticStep(factor,scale,x,y){
  return true
 }
 function areaBundles(offset=0){
- if(!dialog.open)sheet('Call bundles',closeWalk())
+ if(!dialog.open)sheet('Who calls what?',closeWalk())
  submit(async()=>{
   const data=await call('browse',{level:'area_links',scope:current.args.scope,offset})
-  sheet('Call bundles · '+data.total,closeWalk())
-  for(const e of data.edges)body.append(button(e.caller+' → '+e.callee+' · '+e.count,()=>openBundle(e),'entry'))
+  callPairs(data.edges,data.total,()=>areaBundles(offset))
   if(offset)actions.append(button('Previous bundles',()=>areaBundles(offset-24)))
   if(offset+data.edges.length<data.total)actions.append(button('More bundles',()=>areaBundles(offset+24)))
  })
 }
-function openBundle(edge,offset=0){
+function openBundle(edge,offset=0,returnToCalls=null){
  const {level,source,target}=edge
  if(!dialog.open)sheet('Call sites',closeWalk())
  submit(async()=>{
   const data=await call('bundle',{level,source,target,offset,scope:edge.scope})
   sheet('Call sites · '+data.total,closeWalk())
+  if(returnToCalls)actions.prepend(button('Back to calls',returnToCalls))
   body.append(el('small','','Open the caller to inspect the source. These are resolved static calls.'))
   for(const site of data.sites){
-   const b=button(site.caller.name+' → '+site.target.name,()=>{dialog.close();visit(site.caller.id)},'entry')
-   b.append(el('small','',site.path+' · L'+site.line+' · col '+(site.column+1)+' · '+site.evidence))
+   const b=button('',()=>{dialog.close();visit(site.caller.id)},'entry')
+   const pair=el('span','callColumns')
+   pair.append(endpoint(site.caller),icon('forward'),endpoint(site.target),el('strong','','L'+site.line))
+   b.append(pair,el('small','',site.path+' · L'+site.line+' · col '+(site.column+1)+' · '+site.evidence))
    body.append(b)
   }
-  if(offset)actions.append(button('Previous sites',()=>openBundle(edge,offset-24)))
-  if(offset+data.sites.length<data.total)actions.append(button('More sites',()=>openBundle(edge,offset+24)))
+  if(offset)actions.append(button('Previous sites',()=>openBundle(edge,offset-24,returnToCalls)))
+  if(offset+data.sites.length<data.total)actions.append(button('More sites',()=>openBundle(edge,offset+24,returnToCalls)))
  })
 }
 
@@ -376,7 +417,7 @@ function pathControls(context){
   tour.classList.add('pathTour')
   context.append(tour)
   if(items.length<=8)context.append(button('Explain route',()=>question(items.map(s=>s.id),args)))
-  else context.append(el('small','','Choose a shorter path to ask Codex (up to 8 symbols).'))
+  else context.append(el('small','','Choose a shorter path to ask __HOST_NAME__ (up to 8 symbols).'))
  }
 }
 function branchButton(s){

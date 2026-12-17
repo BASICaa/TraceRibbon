@@ -87,7 +87,7 @@ const studio=(()=>{
     content.append(row(peer.name,e.label+' · '+webLocation(e.sites[0]),()=>webEvidence(e),icon(peer.unresolved?'alert':e.source===item.id?'forward':'back')))
    }
    if(!pageEdges.length)content.append(note('No supported references for this item.'))
-   if(projection.resourceCount)foot.append(button(isDotNet()?'Browse C# types':'Browse resources',resourceCatalog,'primary'))
+   if(projection.resourceCount)foot.append(button(isGodot()?catalogName():isDotNet()?'Browse C# types':'Browse resources',resourceCatalog,'primary'))
    return
   }
   if(current?.op==='route'&&projection.alternatives){
@@ -96,7 +96,7 @@ const studio=(()=>{
    content.append(section('Static source · '+steps.length+' stops'))
    steps.forEach((s,i)=>content.append(row(s.name,subtitle(s),()=>visit(s.id),number(i))))
    content.append(note('Each arrow follows a resolved call. Use a link on the map to inspect the call site.'))
-   if(canSend&&steps.length<=8)foot.append(button('Draft with Codex',()=>pathPrompt(steps,path)))
+   if(canSend&&steps.length<=8)foot.append(button('Draft with __HOST_NAME__',()=>pathPrompt(steps,path)))
    foot.append(button('Tour this path',()=>fromPath(steps,path),'primary'))
    return
   }
@@ -145,7 +145,7 @@ const studio=(()=>{
   const q=field('Question','How does '+steps[0].name+' reach '+steps.at(-1).name+'?',400)
   const audience=field('Audience','New developer',100)
   body.append(note('Preview the exact source excerpts before sending this path.'))
-  actions.append(action('Preview Codex request',()=>previewDraft({question:q.value,audience:audience.value,ids:steps.map(s=>s.id),path}),'primary'))
+  actions.append(action('Preview __HOST_NAME__ request',()=>previewDraft({question:q.value,audience:audience.value,ids:steps.map(s=>s.id),path}),'primary'))
   q.focus()
  }
  function fromPath(steps,path){
@@ -306,7 +306,7 @@ const studio=(()=>{
    earlier.disabled=draft.selected===0;later.disabled=draft.selected===steps.length-1
    tools.append(button('Caption',()=>caption(step)),earlier,later,button('Remove',()=>move(0)))
    content.append(tools)
-   if(draft.path&&canSend&&steps.length<=8&&!outdated)content.append(button('Draft with Codex',()=>pathPrompt(steps,draft.path)))
+   if(draft.path&&canSend&&steps.length<=8&&!outdated)content.append(button('Draft with __HOST_NAME__',()=>pathPrompt(steps,draft.path)))
    requestAnimationFrame(()=>{const active=list.querySelector('[aria-current]');if(active)list.scrollTop=active.offsetTop-list.clientHeight+active.offsetHeight})
   }
   const review=button('Review tour',reviewDraft,'primary')
@@ -421,7 +421,7 @@ const studio=(()=>{
    steps.append(b)
   })
   const noteText=el('div','tourClaim')
-  noteText.append(section(stop.origin==='suggestion'?'Codex suggestion':'Author'),el('h3','',stop.title),el('p','',stop.claim),note(stop.why))
+  noteText.append(section(stop.origin==='suggestion'?'AI suggestion':'Author'),el('h3','',stop.title),el('p','',stop.claim),note(stop.why))
   if(stop.outcome)noteText.append(note(stop.outcome))
   content.append(steps,noteText)
   const ref=stop.references[0],detour=selected?.item.id!==stop.anchors[0]

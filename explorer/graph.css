@@ -193,6 +193,9 @@ body:has(.tracing) footer:before{content:'Python · Recorded calls';color:var(--
  .tracing .runLocation small{font-size:11px}
  .tracing .traceCaption code{font-size:12px}
 }
+footer[data-godot] .sourceKey,footer[data-godot] #stats{display:none}
+footer[data-godot]:before{content:attr(data-godot)}
+body:has(.godotMap) footer:before{content:'Godot · Static references'}
 body:has(.netMap) footer:before{content:'.NET · Static declarations'}
 #context.areaContext .tool+.tool{margin-left:4px}
 .netMap .card.web .node code{overflow-wrap:anywhere}

@@ -37,6 +37,7 @@
  <div id="features" class="strip row"></div>
  <div id="resume" class="strip row"></div>
  <p id="notice" role="status"></p>
+ <div id="syncRetry" class="strip row" hidden><span role="status">Automatic refresh paused. Your view may be out of date.</span><button class="primary">Retry refresh</button></div>
  <div id="desk">
  <section id="surface" class="map" aria-label="Code explorer">
   <nav class="mapbar" aria-label="Explore">
@@ -50,6 +51,7 @@
   <div class="history">
    <div id="focus"></div>
    <div id="trail" role="navigation" aria-label="Recent views"></div>
+   <button id="describe" data-icon="ask" hidden>Describe nodes</button>
   </div>
   <div id="context" class="row strip"></div>
   <section id="replay" aria-label="Run replay" hidden></section>
@@ -88,10 +90,11 @@
 </main>
 <footer>
  <span class="sourceKey" data-icon="code">Python<span> · Static map</span></span>
- <span id="stats" role="status">Connecting to Codex…</span>
+ <span id="stats" role="status">Connecting to __HOST_NAME__…</span>
  <span class="hint">Drag to pan <span>·</span> Ctrl + scroll to zoom</span>
 </footer>
 <dialog id="dialog" aria-labelledby="heading"><h2 id="heading"></h2><div id="body"></div><p id="feedback" role="status"></p><div class="row" id="actions"></div></dialog>
+<dialog id="progress" aria-labelledby="progressText"><span class="spinner"></span><strong id="progressText" role="status"></strong></dialog>
 <script>
 'use strict'
 const $=id=>document.getElementById(id)
@@ -101,31 +104,51 @@ function el(tag,cls='',text=''){
 function button(label,fn,cls=''){
  const b=el('button',cls,label); b.onclick=fn; return b
 }
-let origin,seq=0,token,map,canSend=false,epoch=0,mode='map',selected=null,items=[]
+let token,map,canSend=false,epoch=0,mode='map',selected=null,items=[]
 let stack=[],busy=false
-const waiting=new Map()
 let pageEdges=[],detail=null
 /* interface.js */
 /* graph.js */
-function post(body){parent.postMessage({jsonrpc:'2.0',...body},origin&&origin!=='null'?origin:'*')}
-function rpc(method,params){
- return new Promise((ok,no)=>{
-  const id=++seq,timer=setTimeout(()=>{waiting.delete(id);no(Error('timeout'))},15000)
-  waiting.set(id,msg=>{clearTimeout(timer);msg.error?no(Error('denied')):ok(msg.result)})
-  post({id,method,params})
- })
+/* host.js */
+function sendReviewed(message){
+ if(!canSend)throw Error('denied')
+ return working('Sending to __HOST_NAME__…',()=>canvasHost.send(message))
 }
-function unpack(result){
- if(result?.isError)throw Error(result.content?.[0]?.text)
- if(!result?._meta?.explorer)throw Error('missing_data')
- return result._meta.explorer
+// Block duplicate input immediately. Only show the modal for perceptible waits.
+const progress=$('progress')
+let outstanding=0
+progress.oncancel=e=>e.preventDefault()
+for(const name of ['pointerdown','click','dblclick','keydown','wheel','submit']){
+ window.addEventListener(name,e=>{
+  if(!outstanding)return
+  e.preventDefault();e.stopImmediatePropagation()
+ },{capture:true,passive:false})
+}
+async function working(label,fn){
+ if(!outstanding++){
+  document.body.setAttribute('aria-busy','true')
+  $('progressText').textContent=label
+  progress.showModal()
+ }
+ try{return await fn()}
+ finally{
+  if(!--outstanding){
+   progress.close()
+   document.body.removeAttribute('aria-busy')
+  }
+ }
 }
 async function call(operation,args={}){
- const result=await rpc('tools/call',{name:'map_action',arguments:{operation,token,version:map?.version||{},args}})
- return unpack(result)
+ const execute=()=>canvasHost.action({operation,token,version:map?.version||{},args})
+ // Live filtering, playback and cancellable execution stay responsive.
+ if(operation==='search'||operation==='run'&&['entries','status','frame','cancel','value_check'].includes(args.command)
+    ||operation==='inspect'&&replay&&replay.events?.[position]?.symbol===args.symbol_id)return execute()
+ const label={initialize:'Creating project map…',refresh:'Refreshing project…',web:'Reading file relationships…',
+  inspect:'Opening source…',run:'Preparing debug session…',browse:'Loading project…',descriptions:'Checking descriptions…'}
+ return working(label[operation]||'Updating canvas…',execute)
 }
 function fail(err){
- $('notice').textContent=({dotnet_changed:'.NET files changed. Reload .NET to update the relationships.',missing_dotnet_parser:'C# grammar unavailable. Install the .NET parser and rebuild TraceRibbon.',no_dotnet_sources:'No .NET files within the scan limits.',web_changed:'Web files changed. Open Web again to reload the relationships.',missing_web_parser:'Web parsers unavailable. Install the web dependencies and rebuild TraceRibbon.',web_limit:'Static graph too large. Open a smaller project folder.',no_web_sources:'No supported web files within the scan limits.',source_changed:'Source changed. Refresh and reselect.',stale_snapshot:'The map changed. Refresh and reselect.',wrong_project:'Different project. Reopen TraceRibbon in the intended workspace.',unknown_symbol:'Definition unavailable. Refresh to check the map.',busy:'Another writer is active. Retry shortly.',denied:'The host declined the request.',timeout:'No reply from the host. Check the conversation before retrying.'})[err.message]||'Action unavailable. Refresh or reopen the bound project.'
+ $('notice').textContent=({unknown_godot_file:'No matching Godot file. Check the project-relative path or choose Explore Godot.',godot_changed:'Godot files changed. Reload Godot to update the relationships.',no_godot_sources:'No supported Godot files within the scan limits.',dotnet_changed:'.NET files changed. Reload .NET to update the relationships.',missing_dotnet_parser:'C# grammar unavailable. Install the .NET parser and rebuild TraceRibbon.',no_dotnet_sources:'No .NET files within the scan limits.',web_changed:'Web files changed. Open Web again to reload the relationships.',missing_web_parser:'Web parsers unavailable. Install the web dependencies and rebuild TraceRibbon.',web_limit:'Static graph too large. Open a smaller project folder.',no_web_sources:'No supported web files within the scan limits.',source_changed:'Source changed. Refresh and reselect.',stale_snapshot:'The map changed. Refresh and reselect.',wrong_project:'Different project. Reopen TraceRibbon in the intended workspace.',unknown_symbol:'Definition unavailable. Refresh to check the map.',busy:'Another writer is active. Retry shortly.',denied:'The host declined the request.',timeout:'No reply from the host. Check the conversation before retrying.'})[err.message]||'Action unavailable. Refresh or reopen the bound project.'
 }
 async function locked(fn){
  if(busy)return
@@ -188,6 +211,7 @@ function node(s,open=false){
  b.dataset.id=s.id;b.setAttribute('aria-expanded',String(open))
  const info=el('span','entryTitle')
  info.append(el('code','',s.kind==='module'?s.path:s.name),el('small','',subtitle(s)))
+ caption(info,s)
  b.append(symbolIcon(s),info)
  if(!open&&s.kind==='web')b.append(el('small','connectionCount',webRelation(s)))
  else if(!open&&s.kind!=='resource')b.append(el('small','connectionCount',s.connections+(s.connections===1?' connection':' connections')))
@@ -202,6 +226,7 @@ function drawResults(){
  graphView.clear()
  $('focus').replaceChildren()
  navigationBar()
+ descriptionButton()
  studio.paint()
  if(renderFunction())return
  const empty=!!current&&!selected&&!items.length
@@ -240,6 +265,7 @@ function branch(link){
  b.append(label,name,
   el('small','site',link.path+' · L'+link.line+' · col '+(link.column+1)),el('small','evidence',link.evidence))
  if(!target)b.classList.add('unknown')
+ if(target)caption(b,target)
  for(const s of link.candidates)b.append(button('Candidate · '+s.name+' L'+s.line,()=>visit(s.id)))
  return b
 }
@@ -279,7 +305,7 @@ function show(data){
  pin.disabled=!pinned&&map.pins.length>=8
  tools.append(tool('Focus','focus',()=>focusOn(s)),tool('Route to…','route',()=>chooseDestination(s)),
   tool('Impact','impact',()=>impact(s.id,1)),pin,tool('Write explanation','note',()=>editor('explanation',[s.id]),true))
- const ask=tool('Ask Codex','ask',()=>question([s.id]))
+ const ask=tool('Ask __HOST_NAME__','ask',()=>question([s.id]))
  ask.classList.add('askCode')
  tools.append(ask)
  card.append(tools,extra)
@@ -294,6 +320,7 @@ function show(data){
  for(const child of data.children||[]){
   const b=button('',()=>visit(child.id),'branch')
   b.append(el('small','','Defines'),el('code','',child.name),el('small','',child.path+' · L'+child.line))
+  caption(b,child)
   links.append(b)
  }
  if(data.more_children)links.append(el('small','','Showing the first 24 definitions.'))
@@ -334,9 +361,14 @@ async function submit(fn){
    verified_case_required:'Check the same test on the current source before attaching a result.',unrelated_stop:'Use a stop linked to a definition you changed and tested.',
    failure_required:'Run the failing case again on the current source.',comparison_active:'End the current comparison first.',overlapping_scope:'Choose separate definitions or their parent file.',
    invalid_selection:'Select at least one current stop.',preview_required:'Review the selected content again.',
-   invalid_portable:'One label or field cannot be shared. Check the selection.',draft_pending:'No draft yet. Check again after Codex replies.',expired_request:'Request expired. Start a new preview.',
+   invalid_portable:'One label or field cannot be shared. Check the selection.',draft_pending:'No draft yet. Check again after __HOST_NAME__ replies.',expired_request:'Request expired. Start a new preview.',
    review_required:'Review changed stops before opening reader preview.',ambiguous_symbol:'Multiple definitions match. Select a unique definition.',
    invalid_scope:'Choose distinct definitions from the current map.',invalid_text:'Fill in all required fields.',stale_snapshot:'Source or scope changed. Close this dialog, refresh and reselect.',
+   source_limit:'The Python sources exceed 64 MiB. Open the application subfolder and create a map there.',
+   too_large:'The saved map exceeds 128 MiB. Open the application subfolder to create a smaller map.',
+   incomplete_scan:'Some folders could not be read. Check access and try again.',
+   reopen_workspace:'This folder already has a map. Type traceribbon open again to use it.',
+   godot_changed:'Reload Godot to review fresh evidence.',web_changed:'Web files changed. Reload web to review fresh evidence.',dotnet_changed:'Reload .NET to review fresh evidence.',
    source_changed:'Source changed. Refresh and reselect.',denied:'The host declined the request. Nothing was retried.',
    timeout:'No reply. Check the conversation before trying again.',invalid_feature:'Use a unique feature name.',
    scope_too_large:'Select fewer items for this message.',invalid_question:'Enter a question.'})[e.message]
@@ -345,7 +377,7 @@ async function submit(fn){
  }finally{busy=false;controls.forEach(b=>b.disabled=false)}
 }
 function question(ids,route,preset){
- const input=form('Ask Codex','Question for '+ids.length+' selected symbol'+(ids.length===1?'':'s'),
+ const input=form('Ask __HOST_NAME__','Question for '+ids.length+' selected symbol'+(ids.length===1?'':'s'),
   preset||(route?'Explain this static call path step by step. Cite the call sites and identify anything that cannot be confirmed.':'What does this code do and what evidence supports that explanation?'),400)
  const preview=button('Preview message',()=>submit(async()=>{
   const args={ids,question:input.value,route}
@@ -357,10 +389,10 @@ function question(ids,route,preset){
   const cancel=button('Cancel',()=>dialog.close())
   $('actions').replaceChildren(cancel)
   if(canSend){
-   const send=button('Send to Codex',()=>submit(async()=>{
+   const send=button('Send to __HOST_NAME__',()=>submit(async()=>{
     const check=await call('preview',args)
     if(check.message!==message)throw Error('stale_snapshot')
-    const result=await rpc('ui/message',{role:'user',content:[{type:'text',text:message}]})
+    const result=await sendReviewed(message)
     if(!result||result.isError)throw Error('denied')
     dialog.close();$('notice').textContent='Message sent to this conversation.'
    }),'primary')
@@ -386,18 +418,11 @@ async function load(data){
  if(token && token!==data.token)return
  token=data.token
  if(data.confirm)return confirmWorkspace(data)
+ resetDescriptions()
  map=data.map;studio.reset();endReplay();header()
  await resetNavigation()
  if(data.command)await runCommand(data)
 }
-window.addEventListener('message',e=>{
- const m=e.data
- if(e.source!==parent||parent===window||(origin&&origin!==e.origin)||m?.jsonrpc!=='2.0')return
- if(m.method==='ui/notifications/tool-result'&&m.params?._meta?.explorer?.token&&!busy&&!dialog.open)load(unpack(m.params)).catch(fail)
- else if(!m.method&&waiting.has(m.id)){
-  origin??=e.origin;waiting.get(m.id)(m);waiting.delete(m.id)
- }
-})
 $('map').onclick=()=>chooseMode('map')
 $('list').onclick=()=>chooseMode('list')
 $('theme').onclick=()=>{
@@ -417,23 +442,14 @@ document.addEventListener('keydown',e=>{
 $('query').onkeydown=e=>{if(e.key==='Enter')document.querySelector('#results button')?.focus()}
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&e.target!==$('query')&&!busy&&!dialog.open){if(traceMap)traceMap.source();else if($('studio').contains(e.target))studio.hide();else if(selected||stack.length)back()}})
 $('refresh').onclick=async()=>{
- if(!map){$('stats').textContent='Reopen TraceRibbon Explorer from Codex to reconnect.';return}
+ if(!map){$('stats').textContent='Reopen TraceRibbon Explorer from __HOST_NAME__ to reconnect.';return}
  await locked(async()=>{
   ++epoch
   const controls=[$('runs'),$('routes'),$('query'),$('project')]
   controls.forEach(b=>b.disabled=true)
-  try{load({token,map:await call('refresh')})}
+  try{await load({token,map:await call('refresh')});$('syncRetry').hidden=true}
   finally{controls.forEach(b=>b.disabled=false)}
  })
-}
-async function connect(){
- try{
-  if(parent===window)throw Error()
-  const host=await rpc('ui/initialize',{appInfo:{name:'TraceRibbon Explorer',version:'__EXPLORER_VERSION__'},appCapabilities:{},protocolVersion:'2026-01-26'})
-  if(host.protocolVersion!=='2026-01-26')throw Error()
-  canSend=!!host.hostCapabilities?.message?.text
-  post({method:'ui/notifications/initialized',params:{}})
- }catch{$('stats').textContent='Open the project through TraceRibbon Explorer in Codex.'}
 }
 /* walkthrough.js */
 /* share.js */
@@ -446,5 +462,11 @@ async function connect(){
 /* function.js */
 /* web.js */
 /* studio.js */
-connect()
+/* captions.js */
+/* sync.js */
+canvasHost.connect((data,capabilities)=>{
+ if(busy||dialog.open||(token&&token!==data.token))return
+ canSend=capabilities.canSend===true
+ load(data).catch(fail)
+}).catch(()=>{$('stats').textContent='Open the project through TraceRibbon Explorer in __HOST_NAME__.'})
 </script></html>

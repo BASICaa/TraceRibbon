@@ -24,6 +24,23 @@ body{margin:0;color:var(--ink);background:var(--base);overflow-wrap:anywhere;min
 body,main,#surface{display:flex;flex-direction:column}
 main,#surface{flex:1}
 h1,h2,h3,p,pre{margin:0}
+.holdStep{touch-action:none;user-select:none}
+.holdStep.holding{background:var(--tint);color:var(--accent)}
+.holdStep span{font-size:12px}
+@media(max-width:420px){.holdStep span{display:none}}
+#progress{width:max-content;max-width:90%;padding:18px 22px;gap:12px;align-items:center;font-size:14px}
+#progress[open]{display:flex;animation:waitReveal .1s step-end}
+@keyframes waitReveal{from{opacity:0}to{opacity:1}}
+#progress[open]::backdrop{animation:waitReveal .1s step-end}
+#progress::backdrop{background:var(--backdrop);cursor:wait}
+.spinner{width:19px;height:19px;border:2px solid var(--edge);border-top-color:var(--accent);border-radius:50%;animation:waiting .8s linear infinite}
+@keyframes waiting{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:reduce){.spinner{animation:none}}
+#describe{margin-left:auto;display:inline-flex;align-items:center;gap:5px;color:var(--file);font-size:12px;flex-shrink:0}
+.nodeCaption{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font:12px/1.4 'Segoe UI',system-ui,sans-serif;color:var(--muted);overflow-wrap:anywhere}
+.nodeCaption.ai{color:var(--file)}
+.branch .nodeCaption{margin-top:5px}
+@media(max-width:570px){#describe{font-size:11px;padding:2px 4px}#describe .icon{display:none}}
 ::selection{background:var(--file);color:var(--base)}
 button,input,textarea{font:inherit;color:inherit;max-width:100%;border-radius:5px}
 button{border:0;background:transparent;min-height:32px;padding:5px 9px;cursor:pointer;font-size:13px;font-weight:500;line-height:1.35}
@@ -92,7 +109,7 @@ header button{color:var(--ink)}
 .automatic input:before{content:'';display:block;width:9px;height:9px;border-radius:50%;margin:3px;background:var(--ink)}
 .automatic input:checked{box-shadow:none;background:var(--accent)}
 .automatic input:checked:before{background:var(--on);transform:translateX(11px)}
-.history:has(#focus:empty):has(#trail:empty){display:none}
+.history:has(#focus:empty):has(#trail:empty):not(:has(#describe:not([hidden]))){display:none}
 .history{padding:3px var(--inset);gap:10px;min-height:36px;border-bottom:1px solid var(--line);background:var(--bar)}
 #focus,#trail{display:flex;align-items:center;gap:3px;color:var(--muted)}
 #focus{flex:none}

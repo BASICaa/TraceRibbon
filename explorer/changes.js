@@ -91,7 +91,7 @@ function displayComparison(report){
   }
  }
  if(verdict==='unchanged'&&(ids.length===1||ids.join()===map.pins.map(p=>p.id).join())){
-  scope.append(button('Ask Codex about this scope',()=>{
+  scope.append(button('Ask __HOST_NAME__ about this scope',()=>{
    dialog.close()
    question(ids,null,'Suggest a targeted fix within these definitions. Keep the test and other code unchanged. Explain how to check the result.')
   }))

@@ -3,8 +3,8 @@ from collections import Counter, defaultdict, deque
 from heapq import heappop, heappush
 
 from .project import RESOURCE_LIMIT
-from .web import supported, is_dotnet
-from .store import MapError, digest
+from .web import supported, is_dotnet, is_godot
+from .store import MapError, digest, encode
 
 WINDOW = 24
 
@@ -21,10 +21,12 @@ class Areas:
     def __init__(self, app, scope):
         resources = {}
         app.project._fresh(app.version["snapshot_id"], resources=resources)
+        app.area_inventory = digest(encode(resources))
         self.limited = len(resources) > RESOURCE_LIMIT
         if self.limited:
             resources.popitem()
         self.has_web = any(supported(path) for path in resources)
+        self.godot_count = sum(is_godot(path) for path in resources)
         self.has_dotnet = any(is_dotnet(path) for path in resources)
         self.nodes = {}
         self.children = defaultdict(list)
@@ -42,8 +44,9 @@ class Areas:
                 group = "area:" + digest(folder.encode())
                 if group not in self.nodes:
                     add(group, parent, kind="folder", name=part or "Root files",
-                        path=folder, size=0)
+                        path=folder, size=0, formats=Counter())
                 self.nodes[group]["size"] += 1
+                self.nodes[group]["formats"][fields.get("resource", "Python")] += 1
                 parent = group
             add(key, parent, **fields)
 
@@ -54,7 +57,7 @@ class Areas:
         for path, kind in resources.items():
             attach(path, "resource:" + digest(path.encode()),
                    dict(kind="resource", resource=kind, path=path, name=path.split("/")[-1], web=supported(path),
-                        dotnet=is_dotnet(path)))
+                        dotnet=is_dotnet(path), godot=is_godot(path)))
 
         if scope is not None and (not isinstance(scope, str) or scope not in self.children):
             raise MapError("invalid_scope")
@@ -115,7 +118,7 @@ class Areas:
         visible = set(keys)
         edges = [self._edge(a, b) for a, b in self.sites if a in visible and b in visible]
         return dict(items=[self.nodes[k] for k in keys], total=len(self.keys), edges=edges,
-                    trail=self.trail, web=self.has_web, dotnet=self.has_dotnet, limited=self.limited, bundles=len(self.sites))
+                    trail=self.trail, web=self.has_web, godot=self.godot_count, dotnet=self.has_dotnet, limited=self.limited, bundles=len(self.sites))
 
 
 class Navigation:

@@ -137,6 +137,8 @@ async function openValues(runId){
   const play=button(single?'Play':'Play both',()=>playing?pause():start(),'primary')
   const prev=tool('Previous step','previous',()=>go(index-1),true)
   const next=tool('Next step','next',()=>go(index+1),true)
+  holdStep(prev,()=>go(index-1),()=>index===first)
+  holdStep(next,()=>go(index+1),()=>index===first)
   const slider=el('input')
   slider.type='range';slider.min=1;slider.max=rows.length
   slider.setAttribute('aria-label','Comparison step')

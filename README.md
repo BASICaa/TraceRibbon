@@ -11,6 +11,7 @@
 
 <p align="center">
   <a href="#quick-start">Quick start</a> ·
+  <a href="#claude-code">Claude Code</a> ·
   <a href="#try-the-shop-example">Try the example</a> ·
   <a href="#codex-commands">Commands</a> ·
   <a href="#language-support">Languages</a> ·
@@ -44,7 +45,7 @@ python -m pip install "mcp==1.28.1"
 .\traceribbon.cmd doctor
 ```
 
-Look for **TraceRibbon 0.8.2 enabled** and **Local Python launcher OK**. Keep the environment installed. Restart Codex Desktop, open a Python project and type this in a fresh chat.
+Look for **TraceRibbon 0.8.7 enabled** and **Local Python launcher OK**. Keep the environment installed. Restart Codex Desktop, open a project and type this in a fresh chat.
 
 ```text
 traceribbon open
@@ -53,6 +54,72 @@ traceribbon open
 Check the proposed folder and select **Create map**. On later visits TraceRibbon refreshes the map and keeps your notes and tours. If Codex misses the command, select the **flowpilot-explorer:traceribbon** skill.
 
 > **Upgrading from FlowPilot?** Run `.\traceribbon.cmd update` in place of `install`. The plugin still uses the `flowpilot-explorer` registration and `.flowpilot` data format. Leave existing project folders in place.
+
+## Claude Code
+
+The Windows plugin can also run in Claude Code in a terminal. Use the same Python environment and MCP dependency as above. Install the Claude Code CLI and make sure `claude --version` works, or set `$env:TRACERIBBON_CLAUDE` to the full executable path. The Claude-only installation does not require Codex.
+
+```powershell
+.\traceribbon.cmd install --host claude
+.\traceribbon.cmd doctor --host claude
+```
+
+Restart Claude Code in a single project folder. Use **/traceribbon:open** and confirm the proposed folder on first use. If the host cannot ask for confirmation, create the map from the [browser canvas](#browser-canvas) or Codex first. An existing map opens directly. Both hosts use the same local `.flowpilot` directory. They keep separate sessions.
+
+| Claude Code command | Terminal result |
+| --- | --- |
+| `/traceribbon:open` | Project counts. Add a qualified Python name or Godot file such as `Levels/Main.tscn` to inspect links. |
+| `/traceribbon:refresh` | Updated counts and number of Python files reparsed |
+| `/traceribbon:explain parcel.fee` | Static steps, related definitions and line numbers |
+| `/traceribbon:trace orders.checkout parcel.fee` | A possible static call path |
+| `/traceribbon:impact parcel.fee` | Potential callers up to two levels away |
+| `/traceribbon:graph callers parcel.fee` | Versioned call sites with file and line citations |
+| `/traceribbon:debug` | Eligible Python entry files for review |
+| `/traceribbon:present` | Saved tour and stop counts |
+| `/traceribbon:export` | Tour readiness and outstanding reviews |
+
+Claude sees limited metadata such as relative paths, symbol names and line references. The terminal adapter excludes source bodies, private notes, runtime values and session tokens. Use the browser or Codex canvas for interactive graph navigation, approving a run, presenting stops or writing an export. Godot support is static.
+
+Use `--host claude`, `--host codex` or `--host both` with `install`, `doctor`, `update` and `uninstall`. Omitting the flag keeps the Codex default. For both hosts, operations run in order. If the second fails, the first may already have succeeded. Check each with `doctor` and retry only the affected host.
+
+## Keep a map current
+
+Open the same folder in Codex and Claude Code. Both use the saved `.flowpilot` map. Save a Python file and leave the canvas visible. After a short pause, TraceRibbon groups nearby saves, reparses changed files and reopens the selected definition when it still exists. A changed definition can mark an explanation or tour stop for review. Your words stay saved.
+
+- **Codex and browser** check about every three seconds while the canvas is idle. Close dialogs, the side panel or replay to let the view update. Project detects new companion filenames. An open Godot, web or .NET view also checks its own source files.
+- **Claude Code** checks the Python map after a workspace command while its MCP server remains running. Graph queries stay read-only. When you switch folders, open the desired project again. Each new open checks for edits made while the plugin was closed.
+- **Recovery** is available through **Retry refresh**, `traceribbon refresh` or `/traceribbon:refresh`. A periodic content check catches edits with unchanged file size and timestamp. If a save conflicts, keep a copy of your draft, refresh and review the current version before saving again.
+
+Automatic checks never execute project code, send a chat message or export a file.
+
+## Ask about the graph
+
+Open the project map first. Both assistants can answer from the same saved graph. In the Shop example, asking who calls `parcel.fee` points to the calls in `orders.py` at lines 4 and 7.
+
+| Question | Codex | Claude Code |
+| --- | --- | --- |
+| Who calls this function? | `traceribbon graph callers parcel.fee` | `/traceribbon:graph callers parcel.fee` |
+| What does it call? | `traceribbon graph dependencies orders.checkout` | `/traceribbon:graph dependencies orders.checkout` |
+| What could a change affect? | `traceribbon graph impact parcel.fee` | `/traceribbon:graph impact parcel.fee` |
+| Where does this scene send signals? | `traceribbon graph signals Light.tscn` | `/traceribbon:graph signals Light.tscn` |
+
+Use an exact Python name or replace `Light.tscn` with a scene or script path in your Godot project. Dependencies cover outgoing Python calls. Impact follows resolved callers up to two levels. A static link shows a possible path through the code. Only a recorded run can show what executed.
+
+The read-only `graph_query` tool returns up to 12 links with relative paths, lines and a version for follow-up questions. Unknown or ambiguous targets are unconfirmed. A partial result can omit links. Refresh after changing Python files and ask again if the version changed. Queries omit source bodies, notes and captured values.
+
+## Browser canvas
+
+With Python 3.11+ available, run this from your TraceRibbon source folder in PowerShell. Choose a project outside the TraceRibbon checkout.
+
+```powershell
+.\traceribbon.cmd canvas "D:\Projects\My Game"
+```
+
+The launcher opens your default browser. Alternatively, add `--no-browser` to print a private link. Open it once on this computer within two minutes. Keep it out of chats and logs. To use the current project folder, invoke the launcher by full path and omit the folder argument.
+
+Confirm **Create map** on first use. For a Godot project choose **Project → Explore Godot**. For Python, select a function to see its source or choose **Debug** to review a script. Approve only trusted code. AI requests are preview-only in the browser.
+
+Reload the same tab to reopen the saved map, pins and tours. Reloading stops active runs and discards private session values. Use **End session** or press **Ctrl+C** in the terminal to stop the server. Closing the tab alone leaves it running until 30 minutes of inactivity.
 
 ## Try the Shop example
 
@@ -87,7 +154,14 @@ Type these in **Codex chat**. Omit a target to pick one on the canvas.
 | `traceribbon present` | Your walkthrough library |
 | `traceribbon export` | A choice of tour, stops and file format |
 
-Use **Function** to inspect inputs, branches and returns beside the source. When debugging, step through events or play them slowly. Value capture is optional. Compare two recorded visits to find the first observed difference.
+Use **Function** to inspect inputs, branches and returns beside the source. In Debug, click **Continue** to advance once or hold the arrow to keep stepping. Release to stop. You can also hold the previous arrow and the comparison controls. Value capture is optional.
+
+## Large projects and node descriptions
+
+- **Project** groups files by folder. **Explore web** opens the web map. A Next.js project with an app router opens at its root page or layout. TraceRibbon recognizes the explicit `@/*` to `./src/*` mapping in a JSON root `tsconfig.json`. Cache folders, vendored dependencies and generated build output are skipped. Refresh an older map to apply the new filters.
+- **Calls** lists the caller, target and number of source locations. Filter the current page and choose a connection to see the lines behind it.
+- **Describe nodes** previews the names, paths, local hints and available Python excerpts for up to 24 nodes at a time. Choose **Send to Codex**, then **Check descriptions** after the reply. Codex suggestions are unverified and stay in the current canvas session. Refresh clears them. The initial hints come from the local graph.
+- During longer operations a centered status dialog blocks conflicting inputs. You can still cancel a running script from the replay bar.
 
 ## Language support
 
@@ -95,9 +169,16 @@ Use **Function** to inspect inputs, branches and returns beside the source. When
 | --- | --- |
 | Python | Persistent map, call paths, function view, replay, value comparison and tours |
 | JavaScript, TypeScript, JSX, TSX, Vue, HTML and CSS | Optional web view for components, handlers, selectors and linked assets |
+| Godot | Main scene, scene tree, attached scripts, instances, GDScript functions, signals and direct local calls |
 | C# and .NET | Optional view for solutions, libraries, project references, types and inheritance |
 
-The web and .NET views are static and held in memory. Dynamic calls and ambiguous declarations can remain unresolved. Python replay follows one process.
+### Explore Godot
+
+Open the folder containing `project.godot` in Codex and type `traceribbon open`. Confirm **Create map** on first use. Choose **Project → Explore Godot**. The map starts at the configured main scene when its path or UID resolves. To go straight to a file, type `traceribbon open Levels/Main.tscn` with its project-relative path. Follow an instance or attached script, then select **Relationships** to inspect source lines. **Scene nodes & symbols** finds a node, signal or function by name. Use **Reload Godot** after edits.
+
+TraceRibbon reads local `project.godot`, `.tscn`, `.tres`, `.gd` and script UID metadata. It skips engine caches. No Godot installation is required. Binary assets, built-in methods, dynamically chosen targets and cross-workspace links may remain unresolved. The reader recognizes common text patterns and does not check GDScript syntax or simulate signal delivery. Use the .NET view for C# declarations.
+
+The Godot, web and .NET views are static and held in memory. Dynamic calls and ambiguous declarations can remain unresolved. Python replay follows one process.
 
 <details>
 <summary>Enable web, .NET and image previews</summary>
@@ -117,6 +198,7 @@ Restart Codex Desktop. In **Project**, choose **Explore web** or **Explore .NET*
 ## Privacy and execution
 
 - **Mapping** reads source without executing it. The unencrypted `.flowpilot/` directory stores project data. Keep it out of version control and shared archives.
+- **Claude Code commands** return static metadata to the current conversation. Review tool permissions for sensitive projects.
 - **Ask Codex** and draft requests can send selected source to the current conversation. Review the preview first. The plugin uses your existing Codex session.
 - **Debug** runs the selected script with your Windows account's permissions. Only approve trusted scripts and dependencies.
 - **Export** includes the selected labels and can include captions and reviewed test results. Source bodies, local paths and private notes are omitted. Review the exact file before sharing. Send the HTML alone for offline reading.
@@ -146,5 +228,7 @@ python -B -m unittest discover -s tests
 npm install --no-save --package-lock=false playwright
 node checks/explorer-browser.mjs (Get-Command python.exe).Source --studio
 ```
+
+With both CLIs available, run `python -I -B -u checks/claude.py` to exercise installation, command discovery and independent removal in disposable profiles. It uses synthetic workspaces and a loopback model simulator. The test verifies tool routing and returned evidence. It does not evaluate a live model's answers.
 
 **Preview status** · Testing in a fresh Windows desktop profile and an independent offline reading trial on a second computer are still pending. [Report an issue](https://github.com/BASICaa/TraceRibbon/issues) with reproduction steps and a small, sanitized example.

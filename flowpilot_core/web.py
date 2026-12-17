@@ -1,6 +1,7 @@
 """Opt-in local web syntax. Never execute workspace code or render raw markup."""
 from collections import defaultdict
 from functools import lru_cache
+import json
 from pathlib import Path, PurePosixPath
 import posixpath
 import re
@@ -12,11 +13,20 @@ from .store import MapError, digest, encode, read_bytes
 
 SCRIPT = (".tsx", ".jsx", ".ts", ".js")
 WEB = (*SCRIPT, ".html", ".css")
-MAX_FILES, MAX_BYTES, MAX_FILE = 512, 8 << 20, 512 << 10
+MAX_FILES, MAX_BYTES, MAX_FILE = 1536, 16 << 20, 512 << 10
+MAX_NODES, MAX_REFS = 48000, 96000
 
 
 def supported(path):
     return path.lower().endswith(WEB + IMAGES + (".vue",)) or PurePosixPath(path).name == "package.json"
+
+
+def is_godot(path):
+    return PurePosixPath(path).name == "project.godot" or path.lower().endswith((".gd", ".tscn", ".tres"))
+
+
+def _godot_source(path):
+    return is_godot(path) or path.endswith(".gd.uid")
 
 
 def is_dotnet(path):
@@ -29,7 +39,8 @@ def snapshot(app, accept=supported):
 
     def collect(name, path, info):
         nonlocal total
-        if not accept(name):
+        config = name == "tsconfig.json" and accept is supported
+        if not config and not accept(name):
             return
         if len(hashes) >= MAX_FILES or info.st_size > MAX_FILE or total + info.st_size > MAX_BYTES:
             omitted.append(name)
@@ -45,7 +56,17 @@ def snapshot(app, accept=supported):
         except UnicodeDecodeError:
             omitted.append(name)
             return
-        sources[name] = raw
+        if config:
+            # Only the explicit root alias is supported. Never evaluate config or follow extends.
+            try:
+                options = json.loads(raw)["compilerOptions"]
+                if (options.get("baseUrl", ".") in (".", "./") and
+                        options["paths"]["@/*"] in (["./src/*"], ["src/*"])):
+                    sources[name] = b"src"
+            except (TypeError, ValueError, KeyError, AttributeError, RecursionError):
+                pass
+        else:
+            sources[name] = raw
 
     version, _ = _sources(app.project.store, None, web=collect)
     if version != app.version["snapshot_id"]:
@@ -115,6 +136,8 @@ class WebIndex:
         return record[1]
 
     def __init__(self, sources, previous=None):
+        self.src_alias = sources.get("tsconfig.json") == b"src"
+        self.clipped = False
         self.parsed, self.reused = {}, 0
         self.nodes, self.files, self.parent = {}, {}, {}
         self.bindings, self.exports, self.styles = defaultdict(list), defaultdict(list), defaultdict(list)
@@ -122,6 +145,8 @@ class WebIndex:
         self.tokens, self.keys, self.manifests = defaultdict(list), {}, {}
         self.images, self.source = {}, {}
         for path, raw in sources.items():
+            if path == "tsconfig.json":
+                continue
             ext = PurePosixPath(path).suffix.lower()
             if ext == ".vue":
                 from .vue import parse, index_component
@@ -163,7 +188,7 @@ class WebIndex:
                 self.markup(path, module, root, ext, raw)
 
     def add(self, path, node, kind, name):
-        if len(self.nodes) >= 16000:
+        if len(self.nodes) >= MAX_NODES:
             raise MapError("web_limit")
         key = digest(encode([path, node.start_byte if node else 0, kind, name]))
         self.nodes[key] = dict(id=key, path=path, line=node.start_point.row+1 if node else None,
@@ -171,8 +196,9 @@ class WebIndex:
         return key
 
     def ref(self, owner, node, kind, ref_type, value, detail=""):
-        if len(self.refs) >= 16000 or len(self.nodes) > 16000:
-            raise MapError("web_limit")
+        if len(self.refs) >= MAX_REFS:
+            self.clipped = True
+            return
         line = node if isinstance(node, int) else node.start_point.row+1 if node else None
         self.refs.append((owner, line, kind, ref_type, value, detail))
 
@@ -349,6 +375,10 @@ class WebIndex:
     def module(self, path, spec):
         if not spec or "\\" in spec or spec.startswith("//") or ":" in spec:
             return None
+        if self.src_alias and spec.startswith("@/") and path.endswith(SCRIPT + (".vue",)):
+            if ".." in spec.split("/"):
+                return None
+            path, spec = "src/index.ts", "./" + spec[2:]
         if not path.endswith((".html", ".css")) and not spec.startswith(("./", "../")):
             return None
         name = posixpath.normpath(posixpath.join(posixpath.dirname(path), spec))
@@ -371,7 +401,7 @@ class WebIndex:
                 if isinstance(value, tuple):
                     spec, imported = value
                     source = self.nodes[owner]["path"]
-                    if not spec.startswith(("./", "../")):
+                    if not spec.startswith(("./", "../")) and not (self.src_alias and spec.startswith("@/")):
                         return library(source, spec, self.manifests)
                     path = self.module(source, spec)
                     if path in self.images and imported == "default":
@@ -452,13 +482,14 @@ class WebIndex:
 
     def view(self, key, revision, offset, omitted):
         if key is None:
-            key = self.files.get("index.html") or next(iter(self.files.values()), None)
+            entries = ("src/app/page.tsx", "src/app/layout.tsx", "index.html", "src/main.tsx", "src/App.tsx")
+            key = next((self.files[p] for p in entries if p in self.files), next(iter(self.files.values()), None))
         if key not in self.nodes:
             raise MapError("unknown_reference")
         focus = self.nodes[key]
         groups = defaultdict(list)
         for link in self.links:
-            if key not in (link["source"], link["target"]):
+            if key != link["source"] and (key != link["target"] or link.get("forward_only")):
                 continue
             pair = (link["source"], link["target"])
             if not link["target"]:
@@ -500,22 +531,38 @@ class Web:
     def web(self, key=None, revision=None, offset=0, catalog=None, layer="web"):
         if (type(offset) is not int or offset < 0 or (key is not None and not isinstance(key, str))):
             raise MapError("invalid_scope")
-        if layer not in ("web", "dotnet"):
+        adapters = {"web": supported, "dotnet": is_dotnet, "godot": _godot_source}
+        if not isinstance(layer, str) or layer not in adapters:
             raise MapError("invalid_scope")
-        net = layer == "dotnet"
-        version, sources, omitted = snapshot(self, is_dotnet if net else supported)
+        version, sources, omitted = snapshot(self, adapters[layer])
         if revision is not None and revision != version:
-            raise MapError("dotnet_changed" if net else "web_changed")
-        if not sources:
-            raise MapError("no_dotnet_sources" if net else "no_web_sources")
-        slot = "_dotnet" if net else "_web"
+            raise MapError(layer + "_changed")
+        if not sources or sources.keys() == {"tsconfig.json"} or (layer == "godot" and not any(map(is_godot, sources))):
+            raise MapError("no_" + layer + "_sources")
+        slot = "_" + layer
         graph = getattr(self, slot, None)
         if not graph or graph.version != version:
-            if net:
+            if layer == "godot":
+                from .godot import GodotIndex
+                graph = GodotIndex(sources, graph)
+            elif layer == "dotnet":
                 from .dotnet import DotNetIndex
                 graph = DotNetIndex(sources, graph)
             else:
-                graph = WebIndex(sources, graph)
+                # If declarations exhaust the budget, retry whole files, never a partial AST.
+                active = sources
+                while True:
+                    try:
+                        graph = WebIndex(active, graph)
+                        break
+                    except MapError as exc:
+                        paths = [p for p in active if p != "tsconfig.json"]
+                        if str(exc) != "web_limit" or len(paths) < 2:
+                            raise
+                        active = {p: active[p] for p in paths[:len(paths)//2]}
+                        if "tsconfig.json" in sources:
+                            active["tsconfig.json"] = sources["tsconfig.json"]
+                graph.clipped |= len(active) != len(sources)
             graph.resolve()
             graph.version = version
             setattr(self, slot, graph)
@@ -525,6 +572,12 @@ class Web:
             rows = [item for item in graph.resources
                     if catalog.casefold() in " ".join((item["name"], item["type"], item["path"])).casefold()]
             return dict(resources=rows[offset:offset+32], total=len(rows), revision=version)
+        if layer == "godot" and key and key.startswith("godot-file:"):
+            # Never open a command argument as a filesystem path.
+            key = graph.files.get(key.removeprefix("godot-file:"))
+            if key is None:
+                raise MapError("unknown_godot_file")
         if key and key.startswith("resource:"):
             key = next((v for k, v in graph.files.items() if key == "resource:"+digest(k.encode())), "")
-        return graph.view(key, version, offset, omitted) | dict(layer=layer, reused=graph.reused)
+        return graph.view(key, version, offset, omitted) | dict(
+            layer=layer, reused=graph.reused, partial=getattr(graph, "clipped", False))

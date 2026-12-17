@@ -1,4 +1,4 @@
-"""Manage the local workspace plugin through the Windows Codex CLI."""
+"""Manage local TraceRibbon plugins for Codex and Claude Code."""
 import argparse
 from importlib.metadata import PackageNotFoundError, version
 import json
@@ -91,6 +91,15 @@ def smoke(package):
 
 
 class Installer:
+    restart = 'Restart Codex Desktop and type "traceribbon open" in a workspace.'
+    removed = 'TraceRibbon workspace plugin removed. Project maps and local builds are preserved.'
+
+    def stage(self):
+        return stage()
+
+    def install_entry(self):
+        self.plugin('add', PLUGIN, '--json')
+
     def __init__(self):
         self.cli = find_cli()
 
@@ -138,7 +147,7 @@ class Installer:
 
     def register(self, source):
         self.plugin('marketplace', 'add', str(source))
-        self.plugin('add', PLUGIN, '--json')
+        self.install_entry()
         self.verify(source, self.installed())
 
     def remove(self):
@@ -154,7 +163,7 @@ class Installer:
         old = self.source()
         if command == 'uninstall':
             self.remove()
-            print('TraceRibbon workspace plugin removed. Project maps and local builds are preserved.')
+            print(self.removed)
             return
         self.check_conflicts()
         entry = self.installed() if old else None
@@ -163,7 +172,7 @@ class Installer:
             return
         if command == 'update' and not entry:
             raise RuntimeError('Run traceribbon install first.')
-        new = stage()
+        new = self.stage()
         try:
             if old:
                 self.remove()
@@ -178,19 +187,38 @@ class Installer:
                     if active is None:
                         self.register(old)
                     elif active == old and not self.installed():
-                        self.plugin('add', PLUGIN, '--json')
+                        self.install_entry()
             except ERRORS as recovery:
                 raise RuntimeError(f'{failure} Recovery needs attention: {recovery}. Previous build: {old}') from failure
             raise
-        print('Restart Codex Desktop and type "traceribbon open" in a Python workspace.')
+        print(self.restart)
 
 
 def main():
-    parser = argparse.ArgumentParser(prog='traceribbon', description=__doc__)
+    if sys.argv[1:2] == ['canvas']:
+        from flowpilot_core.standalone import launch
+        parser = argparse.ArgumentParser(prog='traceribbon canvas', description='Open one local project in a browser.')
+        parser.add_argument('folder', type=Path, nargs='?', default=Path.cwd())
+        parser.add_argument('--no-browser', action='store_true', help='Print the private launch link instead.')
+        options = parser.parse_args(sys.argv[2:])
+        try:
+            return launch(options.folder, options.no_browser)
+        except ERRORS as exc:
+            parser.exit(1, f'TraceRibbon: {exc}\n')
+    parser = argparse.ArgumentParser(prog='traceribbon', description=__doc__,
+                                     epilog='Open a local browser with traceribbon canvas [folder] [--no-browser].')
     parser.add_argument('command', choices=['install', 'doctor', 'update', 'uninstall'])
+    parser.add_argument('--host', choices=['codex', 'claude', 'both'], default='codex')
     args = parser.parse_args()
     try:
-        Installer().execute(args.command)
+        hosts = []
+        if args.host in ('codex', 'both'):
+            hosts.append(Installer())
+        if args.host in ('claude', 'both'):
+            from flowpilot_core.claude_plugin import ClaudeInstaller
+            hosts.append(ClaudeInstaller())
+        for host in hosts:
+            host.execute(args.command)
     except ERRORS as exc:
         parser.exit(1, f'TraceRibbon: {exc}\n')
 

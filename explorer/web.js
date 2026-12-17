@@ -1,6 +1,9 @@
-// Web and .NET references are a private, independently versioned layer on the existing map.
+// Web, Godot and .NET references are a private, independently versioned layer on the existing map.
 const webOpen=(key=null,revision=null,offset=0,layer=current?.args.layer||'web')=>jump({op:'web',args:{key,revision,offset,layer}})
 const isDotNet=()=>current?.args.layer==='dotnet'
+const isGodot=()=>current?.args.layer==='godot'
+const layerName=()=>isGodot()?'Godot':isDotNet()?'.NET':'Web'
+const catalogName=()=>isGodot()?'Scene nodes & symbols':isDotNet()?'C# types':'Resources'
 const webName=id=>items.find(n=>n.id===id)?.name
 const webEdge=s=>pageEdges.find(e=>e.source===s.id||e.target===s.id)
 function webRelation(s){
@@ -16,7 +19,7 @@ function followWeb(s){
 const pythonSearch=$('query').oninput,pythonEnter=$('query').onkeydown
 function configureWebSearch(active){
  const input=$('query')
- input.placeholder=active?(isDotNet()?'Find a .NET file':'Find a web file'):'Find a file or function'
+ input.placeholder=active?(isGodot()?'Find a Godot file':isDotNet()?'Find a .NET file':'Find a web file'):'Find a file or function'
  input.setAttribute('aria-label',active?input.placeholder:'Find code')
  input.oninput=active?()=>{
   const q=input.value.trim().toLowerCase()
@@ -35,10 +38,10 @@ const webLocation=s=>s.path+(s.line?' · L'+s.line:'')
 const usage=s=>s.uses+' consumer'+(s.uses===1?'':'s')
 function resourceCatalog(){
  const revision=projection.revision
- sheet(isDotNet()?'C# types':'Resources',closeWalk())
+ sheet(catalogName(),closeWalk())
  const input=field('Find by name, type or file','',120)
  input.type='search'
- input.placeholder=isDotNet()?'Class, record, interface or file':'Token, image, package, class or environment key'
+ input.placeholder=isGodot()?'Scene node, function, class or signal':isDotNet()?'Class, record, interface or file':'Token, image, package, class or environment key'
  const rows=el('div','resourceList')
  const show=(offset=0)=>submit(async()=>{
   const {resources,total}=await call('web',{catalog:input.value.trim(),layer:current.args.layer,revision,offset})
@@ -46,7 +49,7 @@ function resourceCatalog(){
   $('feedback').textContent=total?(offset+1)+'–'+(offset+resources.length)+' of '+total:'No matching resources.'
   for(const entry of resources){
    const b=button('',()=>{dialog.close();webOpen(entry.id,revision)},'entry')
-   b.append(el('small','',entry.type),el('code','',entry.name),el('span','',isDotNet()?entry.namespace:usage(entry)),el('small','',webLocation(entry)))
+   b.append(el('small','',entry.type),el('code','',entry.name),el('span','',isGodot()?'':isDotNet()?entry.namespace:usage(entry)),el('small','',webLocation(entry)))
    rows.append(b)
   }
   actions.replaceChildren()
@@ -97,13 +100,13 @@ function webControls(bar,context){
   if(name&&name.length<=9)edge.label=name+(edge.size>1?' · '+edge.size:'')
  }
  const {offset,key}=current.args
- bar.append(button('Project',()=>browse('project'),'level'),tool(isDotNet()?'Reload .NET':'Reload web','refresh',()=>webOpen()))
+ bar.append(button('Project',()=>browse('project'),'level'),tool(isGodot()?'Reload Godot':isDotNet()?'Reload .NET':'Reload web','refresh',()=>webOpen()))
  const picker=el('select','webPicker')
- picker.setAttribute('aria-label',isDotNet()?'.NET file':'Web file')
+ picker.setAttribute('aria-label',layerName()+' file')
  for(const file of files)picker.append(new Option(file.path,file.id,false,file.path===focus.path))
  picker.onchange=()=>webOpen(picker.value,revision)
  bar.append(picker)
- if(projection.resourceCount)bar.append(button(isDotNet()?'C# types':'Resources',resourceCatalog,'resourceButton'))
+ if(projection.resourceCount)bar.append(button(catalogName(),resourceCatalog,'resourceButton'))
  if(!files.some(file=>file.id===focus.id))bar.append(button('Open file',()=>webOpen(files.find(file=>file.path===focus.path).id,revision)))
  if(projection.preview)context.append(webThumbnail(projection.preview))
  context.append(el('strong','',focus.name),el('small','',subtitle(focus)))
@@ -116,12 +119,13 @@ function webControls(bar,context){
  if(offset)context.append(button('Previous links',()=>webOpen(key,revision,offset-8)))
  if(offset+8<total)context.append(button('Next links',()=>webOpen(key,revision,offset+8)))
  if(broken)context.append(el('small','warning','Syntax error in this file. References unavailable.'))
- if(omitted||invalid)context.append(el('small','warning',invalid+' syntax errors · '+omitted+' omitted files'))
- $('count').textContent=(isDotNet()?'.NET':'Web')+' · '+files.length+' files'
+ if(projection.partial)context.append(el('small','warning','Partial index · some files or links are outside the graph budget.'))
+ if(omitted||invalid)context.append(el('small','warning',[invalid&&invalid+' could not be parsed',omitted&&omitted+' omitted'].filter(Boolean).join(' · ')))
+ $('count').textContent=layerName()+' · '+files.length+' files'
 }
 function webEvidence(only){
  const {offset}=current.args
- sheet(isDotNet()?'.NET relationships':'Web relationships',closeWalk())
+ sheet(layerName()+' relationships',closeWalk())
  submit(async()=>{
   const data=await call('web',current.args)
   const edges=only?data.edges.filter(e=>e.source===only.source&&e.target===only.target):data.edges

@@ -66,8 +66,8 @@ function startRoute(scope){
  body.append(el('div','references',scope.map(x=>x.name).join(' · ')))
  const q=field('Question','',400),a=field('Audience','New developer',100)
  const info=()=>({ids:scope.map(x=>x.id),question:q.value,audience:a.value})
- body.append(el('small','','Start with the first definition. Other pins support its claim. A Codex draft can arrange these sources into separate stops.'))
- if(canSend)actions.append(action('Preview Codex request',()=>previewDraft(info())))
+ body.append(el('small','','Start with the first definition. Other pins support its claim. A __HOST_NAME__ draft can arrange these sources into separate stops.'))
+ if(canSend)actions.append(action('Preview __HOST_NAME__ request',()=>previewDraft(info())))
  actions.append(button('Write first stop',()=>{
   if(!q.value.trim()||!a.value.trim()){$('feedback').textContent='Enter a question and audience.';return}
   writeStop(null,null,info(),scope.map(x=>x.name),()=>startRoute(scope))
@@ -122,7 +122,7 @@ function display(t,reader=false,pos=t.stops.findIndex(s=>s.id===t.current)){
  })
  if(t.stops.length>1)body.append(progress)
  const card=describe(s)
- body.append(card,el('small','', (s.origin==='suggestion'?'Codex suggestion':'Author')+(s.outcome?' · Recorded test result':' · Static source · No run attached')))
+ body.append(card,el('small','', (s.origin==='suggestion'?'AI suggestion':'Author')+(s.outcome?' · Recorded test result':' · Static source · No run attached')))
  if(pos>0)actions.append(action('Previous stop',()=>go(pos-1)))
  if(pos+1<t.stops.length)actions.append(action('Next stop',()=>go(pos+1),'primary'))
  if(reader)return
@@ -194,7 +194,7 @@ async function previewDraft(args,tour){
  const scope={ticket,route_id:tour?.id}
  request=null
  routeHeader()
- sheet('Review Codex request',action('Cancel',async()=>{
+ sheet('Review __HOST_NAME__ request',action('Cancel',async()=>{
   await walk('discard',scope)
   if(args.path)dialog.close();else if(tour)display(tour);else library()
  }))
@@ -202,7 +202,7 @@ async function previewDraft(args,tour){
  actions.append(action('Send request',async()=>{
   const verified=await walk('authorize',scope)
   if(verified.message!==message)throw Error('stale_snapshot')
-  const result=await rpc('ui/message',{role:'user',content:[{type:'text',text:message}]})
+  const result=await sendReviewed(message)
   if(!result||result.isError){
    await walk('discard',scope)
    sheet('Request declined',closeWalk())
@@ -210,8 +210,8 @@ async function previewDraft(args,tour){
   }
   request={scope,tour,version:map.version.revision}
   routeHeader()
-  sheet('Waiting for Codex',closeWalk(),checkDraft())
-  body.append(el('p','','Check this draft after Codex replies. A map edit, new request or 15 minutes ends the request.'))
+  sheet('Waiting for __HOST_NAME__',closeWalk(),checkDraft())
+  body.append(el('p','','Check this draft after __HOST_NAME__ replies. A map edit, new request or 15 minutes ends the request.'))
  },'primary'))
 }
 function checkDraft(){

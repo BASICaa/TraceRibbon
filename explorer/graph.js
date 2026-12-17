@@ -77,6 +77,7 @@ const graphView=(()=>{
    if(s.unresolved)card.classList.add('unknown')
    b.title=s.kind==='web'?s.name+' · '+location:s.name+' · '+s.connections+' call sites'
    info.append(name,el('small','location',location))
+   caption(info,s,links)
    b.setAttribute('aria-label',(s.kind==='module'?'File':s.kind)+' '+name.textContent+', '+location)
    if(s.traceSelect){
     b.title=s.name+' · '+location

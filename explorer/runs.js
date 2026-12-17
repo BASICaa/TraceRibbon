@@ -2,6 +2,59 @@
 // from static graph edges, authored notes and chat previews.
 const runCall=(command,args={})=>call('run',{command,...args})
 const runBar=$('replay')
+// One request at a time, even when source freshness checks take longer than a tick.
+function holdStep(control,advance,stopAt=()=>false){
+ let timer,active=false,repeated=false,serial=0
+ const click=control.onclick
+ control.classList.add('holdStep')
+ control.title=control.title+' · Hold to keep stepping'
+ const stop=()=>{
+  active=false;serial++;clearTimeout(timer)
+  control.classList.remove('holding')
+  window.removeEventListener('blur',stop)
+  document.removeEventListener('visibilitychange',stop)
+  window.removeEventListener('keyup',releaseKey,true)
+ }
+ function releaseKey(e){
+  if(!['Enter',' '].includes(e.key))return
+  e.preventDefault()
+  stop()
+  if(!repeated&&control.isConnected&&!control.disabled)click()
+ }
+ function start(){
+  if(active)return
+  active=true;repeated=false
+  const token=++serial
+  window.addEventListener('blur',stop)
+  document.addEventListener('visibilitychange',stop)
+  async function repeat(){
+   if(token!==serial)return
+   if(!control.isConnected||control.disabled||dialog.open&&!dialog.contains(control)||outstanding)return stop()
+   repeated=true;control.classList.add('holding')
+   try{await advance()}catch(e){fail(e);stop();return}
+   if(token!==serial)return
+   if(control.disabled||stopAt())return stop()
+   timer=setTimeout(repeat,160)
+  }
+  timer=setTimeout(repeat,330)
+ }
+ control.onpointerdown=e=>{
+  if(!e.isPrimary||e.button!==0)return
+  control.setPointerCapture(e.pointerId)
+  start()
+ }
+ control.onpointerup=control.onpointercancel=control.onlostpointercapture=stop
+ control.oncontextmenu=e=>e.preventDefault()
+ control.onkeydown=e=>{
+  if(!['Enter',' '].includes(e.key))return
+  e.preventDefault()
+  if(!e.repeat){start();window.addEventListener('keyup',releaseKey,true)}
+ }
+ control.onclick=e=>{
+  if(!repeated||!e.detail)return click()
+  repeated=false
+ }
+}
 let replay=null,position=0,pollTimer,proposal=null
 const running=r=>r.state==='running'||r.state==='canceling'
 const runLabels={passed:'Finished',failed:'Failed',timeout:'Timed out',canceled:'Canceled',
@@ -11,7 +64,7 @@ $('runs').onclick=()=>submit(async()=>{
  const latest=await runCall('status')
  if(running(latest))return displayRun(latest)
  sheet('Choose a Python script',closeWalk())
- body.append(el('small','','Preview a single entry file. Selecting a file does not run it.'))
+ body.append(el('small','','Python replay only. Select a script to review it before running. Godot, web and .NET links are static.'))
  if(latest.state!=='empty'){
   const label=latest.entry+' · '+runLabels[latest.state]
   if(latest.stale)body.append(el('p','runWarning',label+' · Source changed. Replay unavailable.'))
@@ -34,7 +87,7 @@ $('runs').onclick=()=>submit(async()=>{
    const data=await runCall('entries',{query:input.value,offset})
    if(revision!==sequence||!input.isConnected)return
    for(const file of data.items)list.append(action(file.path,()=>reviewScript(file.id),'entry'))
-   if(!data.total)list.append(el('p','','No runnable files found.'))
+   if(!data.total)list.append(el('p','',input.value?'No matching Python files.':'No runnable Python files. Use Project to explore Godot, web or .NET files.'))
    if(offset)list.append(button('Previous files',()=>find(offset-24)))
    if(offset+24<data.total)list.append(button('More files',()=>find(offset+24)))
   }catch{list.append(el('p','','Refresh the map and try again.'))}
@@ -160,6 +213,11 @@ function displayRun(result){
  location.setAttribute('aria-live','polite')
  const prev=tool('Previous event','previous',()=>step(position-1),true)
  const next=tool('Next event','next',()=>step(position+1),true)
+ next.prepend(el('span','','Continue'))
+ next.title='Continue one event'
+ const stopAt=()=>result.events[position]?.kind==='exception'||replay!==result
+ holdStep(prev,()=>step(position-1),stopAt)
+ holdStep(next,()=>step(position+1),stopAt)
  const seek=el('input')
  seek.style.minWidth='72px';seek.type='range';seek.min=1;seek.max=result.events.length;seek.setAttribute('aria-label','Trace event')
  seek.oninput=()=>traceMap?.pause()
@@ -188,6 +246,7 @@ function displayRun(result){
  },'valuesToggle'),row.lastChild)
  runBar.append(controls,location)
  function step(index,verified=false){
+  if(replay!==result||!result.events[index])return
   if(traceMap&&!verified)return traceMap.seek(index)
   position=index
   studio.markCall(index)
@@ -202,7 +261,7 @@ function displayRun(result){
   if(traceMap)return
   if(e.symbol){
    traceButton.disabled=true
-   visit(e.symbol,selected?.item.id!==e.symbol).then(()=>{
+   return visit(e.symbol,selected?.item.id!==e.symbol).then(()=>{
     if(replay!==result||index!==position)return
     traceButton.disabled=false
     const line=document.querySelector('.runLine')

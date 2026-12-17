@@ -1,5 +1,6 @@
 """Run the actual Windows launcher in a disposable profile and open two workspaces."""
 from pathlib import Path
+import json
 import shutil
 import subprocess
 import sys
@@ -54,6 +55,12 @@ def exercise(work):
                    for group in catalog['data'] for skill in group['skills'])
         print('Codex discovered the enabled traceribbon command skill')
         fee = first.find('parcel.fee')
+        graph = first.tool('graph_query', dict(question='callers', target='parcel.fee'))
+        assert not graph.get('_meta') and not graph.get('isError')
+        cited = json.loads(graph['content'][0]['text'])
+        assert cited['evidence'] == 'static' and cited['definition']['path'] == 'parcel.py'
+        assert any(row['path'] == 'orders.py' and row['line'] == 4 for row in cited['links'])
+        print('Codex graph citation passed')
         first.check_failure('test_delivery.py', fee['id'])
         saved = first.action('pin', symbol_id=fee['id'])
     with opened(trial, package, b, 1, workspace=True) as other:

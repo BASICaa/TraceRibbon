@@ -2,6 +2,7 @@
 function confirmWorkspace(data){
  const cancel=()=>{
   dialog.close()
+  if(canvasHost.close)return canvasHost.close()
   $('stats').textContent='No project opened. Use traceribbon open to try again.'
  }
  $('stats').textContent='Waiting for project confirmation'
@@ -17,8 +18,11 @@ function confirmWorkspace(data){
   document.querySelector('header').inert=false
   load({...data,confirm:null,map:summary}).catch(fail)
  },'primary'))
- body.append(el('code','runReview',data.confirm),el('p','','TraceRibbon will index Python files and save the local map in .flowpilot. Project view lists companion filenames. Web reads supported web sources locally when you choose it. Opening a map runs no project code.'))
- dialog.addEventListener('cancel',e=>{if(!busy){e.preventDefault();cancel()}},{once:true})
+ body.append(el('code','runReview',data.confirm),el('p','','TraceRibbon will save a project map in .flowpilot, index Python and list companion files by name. Caches, vendor dependencies and build folders are skipped.'),
+  el('p','','In Project, choose Explore Godot, Explore web or Explore .NET to read those sources locally. Creating the map runs no project code.'))
+ const onCancel=e=>{if(!busy){e.preventDefault();cancel()}}
+ dialog.addEventListener('cancel',onCancel)
+ dialog.addEventListener('close',()=>dialog.removeEventListener('cancel',onCancel),{once:true})
 }
 
 async function pickDefinition(title,query,choose,functionsOnly=false){
@@ -82,6 +86,10 @@ async function runCommand({command,target,destination}){
  }
  if(command==='present'&&!target)return library()
  if(command==='open'&&!target)return
+ if(command==='open'&&/(?:\.(?:tscn|tres|gd)|(?:^|\/)project\.godot)$/i.test(target)){
+  const path=target.replaceAll('\\','/').replace(/^(?:res:\/\/|\.\/)/,'')
+  return webOpen('godot-file:'+path,null,0,'godot')
+ }
  const labels={open:'Open source',impact:'Inspect impact',trace:'Trace from',explain:'Explain a definition',present:'Start a walkthrough'}
  await resolveTarget(labels[command],target,async s=>{
   await visit(s.id)

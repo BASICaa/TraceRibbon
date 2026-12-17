@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {existsSync} from 'node:fs'
+import {existsSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 
 export async function testCommands(app,server,data,root,messages){
@@ -12,8 +12,25 @@ export async function testCommands(app,server,data,root,messages){
  await first.p.close()
  data.open=await open('open')
  const start=await app(360)
+ await start.p.evaluate(()=>{
+  const bridge=window.bridge
+  window.initializations=0
+  window.bridge=async msg=>{
+   if(msg.params.arguments?.operation==='initialize'){
+    window.initializations++
+    await new Promise(resolve=>setTimeout(resolve,500))
+   }
+   return bridge(msg)
+  }
+ })
  await start.$('#actions .primary').click()
+ await start.$('#progress[open]').waitFor()
+ await start.p.keyboard.press('Escape')
+ assert(await start.$('#progress[open]').isVisible())
+ await start.$('#actions .primary').evaluate(b=>b.click())
  await start.$('#results .node').first().waitFor()
+ assert.equal(await start.p.evaluate(()=>window.initializations),1)
+ assert.equal(await start.$('#progress[open]').count(),0)
  assert(existsSync(saved))
  await start.p.close()
  const display=async (command,target='',destination='',width=900)=>{
@@ -60,4 +77,36 @@ export async function testCommands(app,server,data,root,messages){
  await share.p.close()
  assert.deepEqual(messages,[])
  console.log('Eight canvas commands passed · first-use cancel, confirmation, ambiguous choice, review gates, no messages')
+ const view=await display('open')
+ const click=name=>view.f.getByRole('button',{name,exact:true}).click()
+ assert.equal(await view.$('.nodeCaption').count(),await view.$('.node').count())
+ await click('Describe nodes')
+ await view.$('#body pre').waitFor()
+ assert.deepEqual(messages,[])
+ await click('Send to Codex')
+ await view.$('#dialog').waitFor({state:'hidden'})
+ const {ticket,nodes}=JSON.parse(messages[0].slice(messages[0].indexOf('{')))
+ const answer=await server.rpc('tools/call',{name:'propose_node_descriptions',
+  arguments:{ticket,descriptions:nodes.map(n=>'About '+n.name)}})
+ assert(!answer.isError)
+ await click('Check descriptions')
+ await view.$('.nodeCaption.ai').first().waitFor()
+ assert.equal(await view.$('.nodeCaption.ai').count(),nodes.length)
+ await view.p.close()
+ writeFileSync(join(root,'repeat.py'),'for n in range(25):\n    value = n + 2\n')
+ data.open=await open('debug','repeat.py')
+ const playback=await app(760)
+ await playback.f.getByRole('button',{name:'Approve and run'}).click()
+ const next=playback.f.getByRole('button',{name:'Next event'})
+ await next.waitFor()
+ await next.hover()
+ await playback.p.mouse.down()
+ await playback.$('.reading').filter({hasText:/^([4-9]|\d{2}) \/ /}).waitFor()
+ await playback.p.mouse.up()
+ await playback.p.waitForTimeout(100)
+ const stopped=await playback.$('.reading').innerText()
+ await playback.p.waitForTimeout(500)
+ assert.equal(await playback.$('.reading').innerText(),stopped)
+ await playback.p.close()
+ console.log('Delayed map input lock, reviewed node descriptions and hold-to-step passed')
 }

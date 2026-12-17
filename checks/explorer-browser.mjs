@@ -25,7 +25,9 @@ const replay=process.argv[3]==='--replay'
 const values=process.argv[3]==='--values'
 const adapters=process.argv[3]==='--adapters'
 const studio=process.argv[3]==='--studio'
-if(adapters)(await import('./adapters-browser.mjs')).fixture(root)
+const godot=process.argv[3]==='--godot'
+if(godot)(await import('./godot-browser.mjs')).fixture(root)
+else if(adapters)(await import('./adapters-browser.mjs')).fixture(root)
 else if(values)(await import('./values-browser.mjs')).fixture(root)
 else if(replay)(await import('./replay-browser.mjs')).fixture(root)
 else if(resources)(await import('./resources-browser.mjs')).fixture(root)
@@ -35,7 +37,7 @@ else if(studio){
  for(const file of ['orders.py','parcel.py','parking.py','test_delivery.py'])
   cpSync(join('examples/Shop',file),join(root,file))
 }else cpSync('study/fixtures/delivery',root,{recursive:true})
-const commands=process.argv[3]==='--commands'
+const commands=godot||process.argv[3]==='--commands'
 const nested=process.argv[3]==='--nested'
 const functions=process.argv[3]==='--function'
 const errors=[],messages=[]
@@ -120,7 +122,12 @@ try{
  else execFileSync(python,['-B','-m','flowpilot_core.bundle',root,dest])
  data=await start()
  browser=await pw.chromium.launch({channel:process.env.STUDY_BROWSER||'msedge',headless:true})
- if(commands){
+ if(godot){
+  const {testGodot}=await import('./godot-browser.mjs')
+  await testGodot(app,root,messages,async target=>{
+   data.open=await server.rpc('tools/call',{name:'open_map',arguments:{workspace:root,command:'open',target}})
+  })
+ }else if(commands){
   const {testCommands}=await import('./commands-browser.mjs')
   await testCommands(app,server,data,root,messages)
  }else if(studio){
@@ -230,7 +237,7 @@ async function existingJourneys(){
   assert.doesNotMatch(preview,/PRIVATE_MARKER|parking|orders.py/)
   assert.equal(messages.length,0)
   await click('Send to Codex')
-  await $('dialog').waitFor({state:'hidden'})
+  await $('#dialog').waitFor({state:'hidden'})
   assert.deepEqual(messages,[preview])
   await p.close()
   data.open=await server.rpc('tools/call',{name:'open_map',arguments:{}})
@@ -319,7 +326,7 @@ async function existingJourneys(){
   await fill('The threshold','Free delivery starts at 50.','PRIVATE_ROUTE')
   await click('Reader preview')
   await $('.walk .eyebrow').filter({hasText:'Reader preview'}).waitFor()
-  assert.doesNotMatch(await $('dialog').innerText(),/PRIVATE|def fee|Edit stop/)
+  assert.doesNotMatch(await $('#dialog').innerText(),/PRIVATE|def fee|Edit stop/)
   await click('Next stop')
   await $('.stop h3').filter({hasText:'The caller'}).waitFor()
   await click('Back to editor')
@@ -339,7 +346,7 @@ async function existingJourneys(){
   assert.ok(!(await propose(1)).isError)
   await $('dialog #actions button.primary').click()
   await $('.stop h3').filter({hasText:'Check the amount'}).waitFor()
-  assert.match(await $('dialog').innerText(),/The threshold/)
+  assert.match(await $('#dialog').innerText(),/The threshold/)
   await click('Accept replacement')
   await $('.private').filter({hasText:'PRIVATE_ROUTE'}).waitFor()
   await click('Undo')
@@ -372,7 +379,7 @@ async function existingJourneys(){
   await $('.stop pre').filter({hasText:'>= 75'}).waitFor()
   assert.match(await $('.claim').innerText(),/50/)
   assert.match(await $('.private').innerText(),/PRIVATE_ROUTE/)
-  assert.equal(await $('dialog').evaluate(d=>d.scrollWidth<=d.clientWidth),true)
+  assert.equal(await $('#dialog').evaluate(d=>d.scrollWidth<=d.clientWidth),true)
   if(process.env.FP_CAPTURE)await p.screenshot({path:join(process.env.FP_CAPTURE,'walkthrough-review.png')})
   await click('Edit stop')
   await f.getByLabel('What does this code tell us?').fill('Free delivery starts at 75.')
@@ -387,7 +394,7 @@ async function existingJourneys(){
   await $('#routes').filter({hasText:/^Tour$/}).waitFor()
   await click('Reader preview')
   await $('.claim').filter({hasText:'starts at 75'}).waitFor()
-  assert.doesNotMatch(await $('dialog').innerText(),/PRIVATE/)
+  assert.doesNotMatch(await $('#dialog').innerText(),/PRIVATE/)
   await click('Back to editor')
   await click('Previous stop')
   await $('.private').filter({hasText:'PRIVATE_ROUTE'}).waitFor()
@@ -431,7 +438,7 @@ async function existingJourneys(){
   await $('#heading').filter({hasText:'How does credit affect delivery?'}).waitFor()
   await $('.stop h3').filter({hasText:'Checkout'}).waitFor()
   assert.match(await $('.stop').innerText(),/Supports · parcel.fee/)
-  assert.equal(await $('dialog').evaluate(d=>d.scrollWidth<=d.clientWidth),true)
+  assert.equal(await $('#dialog').evaluate(d=>d.scrollWidth<=d.clientWidth),true)
   await click('Next stop')
   await $('.stop h3').filter({hasText:'Delivery'}).waitFor()
   await p.close()
@@ -447,7 +454,7 @@ async function existingJourneys(){
   await click('Select all current stops')
   await click('Review file')
   await $('dialog h3').filter({hasText:'When is delivery free?'}).waitFor()
-  assert.doesNotMatch(await $('dialog').innerText(),/PRIVATE|parcel\.py|orders\.py|def fee/)
+  assert.doesNotMatch(await $('#dialog').innerText(),/PRIVATE|parcel\.py|orders\.py|def fee/)
   const pending=p.waitForEvent('download')
   await click('Download HTML')
   const download=await pending
