@@ -13,6 +13,13 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
+      - name: Use a canonical temporary path for isolated workspaces
+        shell: pwsh
+        run: |
+          $path = (Get-Item $env:RUNNER_TEMP).FullName
+          "TEMP=$path" >> $env:GITHUB_ENV
+          "TMP=$path" >> $env:GITHUB_ENV
+          "TMPDIR=$path" >> $env:GITHUB_ENV
       - uses: actions/checkout@v4
         with:
           persist-credentials: false

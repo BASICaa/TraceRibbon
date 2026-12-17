@@ -18,6 +18,9 @@
 <p align="center">
   <a href="#quick-start">Quick start</a> ·
   <a href="#claude-code">Claude Code</a> ·
+  <a href="https://github.com/BASICaa/TraceRibbon/releases">Releases</a> ·
+  <a href="ROADMAP.md">Roadmap</a> ·
+  <a href="CONTRIBUTING.md">Contribute</a> ·
   <a href="#try-the-shop-example">Try the example</a> ·
   <a href="#codex-commands">Commands</a> ·
   <a href="#language-support">Languages</a> ·
@@ -34,6 +37,8 @@ TraceRibbon maps your code locally for Codex Desktop and Claude Code. Follow a c
 **Prefer an offline copy?** [Download the two-stop tour](https://raw.githubusercontent.com/BASICaa/TraceRibbon/main/examples/delivery-tour.html) using **Save link as**, then open the HTML file in a browser. Use the arrow keys to move between stops. [Read the sample source](examples/Shop/).
 
 ## Quick start
+
+For a versioned download, choose the installer ZIP from [Releases](https://github.com/BASICaa/TraceRibbon/releases). Compare `Get-FileHash .\TraceRibbon-*.zip` with its SHA256 file. Extract to a new folder, open PowerShell there and skip the clone and directory change below.
 
 You'll need **Windows**, **Codex Desktop** with local plugin support, Git and Python 3.11+. The example uses a dedicated Conda environment. You can also use a base Python installation with pip. The Windows launcher needs access to its base interpreter, so avoid installing MCP only inside a standard `venv`.
 

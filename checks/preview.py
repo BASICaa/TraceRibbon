@@ -19,6 +19,9 @@ def main(tag=None):
     with tempfile.TemporaryDirectory() as tmp:
         base = Path(tmp)
         with zipfile.ZipFile(io.BytesIO(archive)) as source:
+            for name in ("examples/delivery-tour.html", "examples/Shop/test_delivery.py"):
+                if not source.read(name):
+                    raise ValueError(f"Missing review example {name}")
             for name in source.namelist():
                 path = Path(name)
                 if any(p.startswith(".") or p == "__pycache__" for p in path.parts) or path.name == "binding.json":
