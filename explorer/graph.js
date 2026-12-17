@@ -193,7 +193,8 @@ const graphView=(()=>{
   const compact=narrow&&!selectedNode
   const gap=current?.op==='web'?116:compactColumns?54:vertical?50:compact?46:frame.clientWidth<900?78:120,space=vertical?(compact?38:26):compact?25:38
   const outside=edges.filter(e=>e.to.rank!==e.from.rank+1)
-  const margin=outside.length?44:compact?10:22
+  // Even the first compact card must be inside the saved-layout bounds.
+  const margin=outside.length?44:compact?12:22
   // Fit two neighbor columns and the editor in the remaining canvas, leaving arrow gutters.
   const available=frame.clientWidth-2*(margin+gap)
   const editorWidth=Math.min(468,Math.max(350,Math.round(available*.5)))

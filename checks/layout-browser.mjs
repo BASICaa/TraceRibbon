@@ -94,7 +94,30 @@ export async function testLayout(app,messages,reopen){
   console.log('Layouts, colors, move, undo, refresh, reset and expanded cards passed at',width)
  }
  await precision(app,reopen)
+ await narrowLock(app,reopen)
  assert.deepEqual(messages,[])
+}
+
+async function narrowLock(app,reopen){
+ const {p,$}=await app(320)
+ const file=$('.tile.module').filter({hasText:'orders.py'}).first()
+ await $('#direction').selectOption('horizontal')
+ await $('#arrange').click()
+ await file.locator('.node').click()
+ const initial=await file.evaluate(e=>[e.offsetLeft,e.offsetTop])
+ await $('#lockLayout').click()
+ await $('#saveLayout').click()
+ await $('#layoutStatus').filter({hasText:/Saved to project|Could not save|Another session/}).waitFor()
+ assert.equal(await $('#layoutStatus').innerText(),'Saved to project','Save leftmost card at '+initial)
+ await p.close()
+ await reopen()
+ const next=await app(320)
+ await next.$('#arrange').click()
+ const restored=next.$('.tile.module.fixed').filter({hasText:'orders.py'}).first()
+ await restored.waitFor()
+ assert.deepEqual(await restored.evaluate(e=>[e.offsetLeft,e.offsetTop]),initial)
+ await next.p.close()
+ console.log('Compact first-column position and lock survived save and packaged restart')
 }
 
 async function precision(app,reopen){
