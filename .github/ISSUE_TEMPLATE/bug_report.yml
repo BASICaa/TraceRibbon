@@ -1,0 +1,21 @@
+name: Bug report
+description: Share a reproducible problem without private code
+body:
+  - type: markdown
+    attributes:
+      value: "Public report. Omit private paths, credentials, recorded values and workspace maps. Report vulnerabilities privately per SECURITY.md."
+  - type: textarea
+    attributes:
+      label: "Host, OS and TraceRibbon version"
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: "Steps with a minimal sanitized example"
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: "Expected and actual result"
+    validations:
+      required: true
