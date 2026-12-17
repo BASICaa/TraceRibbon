@@ -79,6 +79,25 @@ class LayoutTests(unittest.TestCase):
         self.assertEqual(self.open('Shop').summary()['layouts'][SCOPE], saved)
         self.assertEqual(self.a.project.store.primary.read_bytes(), original)
 
+    def test_named_views_are_flat_and_separate_from_analysis(self):
+        source = self.a.project.store.primary.read_bytes()
+        group = dict(name='Delivery', edges=['eabc-12'])
+        shot = dict(name='Checkout', graph='abc-12', layout=dict(VIEW, groups=[group]),
+                    focus=dict(name='Delivery', only=True), camera=dict(scale=1.5, left=20, top=0))
+        for invalid in [None, {}, [dict(shot, name='  ')], [dict(shot, graph='source.py')],
+                        [shot, dict(shot, name='CHECKOUT')], [dict(shot, code='private')],
+                        [dict(shot, layout=dict(VIEW, views=[shot]))],
+                        [dict(shot, focus=dict(name='Gone', only=False))],
+                        [dict(shot, focus=dict(name='Delivery', only=True, camera={'left': 0}))],
+                        [dict(shot, camera=dict(scale=False, left=1, top=1))],
+                        [dict(shot, camera=dict(scale=3, left=1, top=1))],
+                        [dict(shot, name=str(i)) for i in range(13)]]:
+            with self.subTest(invalid=invalid), self.assertRaisesRegex(MapError, 'invalid_layout'):
+                self.save(self.a, layout=dict(VIEW, views=invalid))
+        saved = self.save(self.a, layout=dict(VIEW, views=[shot]))
+        self.assertEqual(self.open('Shop').summary()['layouts'][SCOPE], saved)
+        self.assertEqual(self.a.project.store.primary.read_bytes(), source)
+
     def test_invalid_layout_refused(self):
         for entry in [None, {}, dict(label=' ', note=''), dict(label='a\nb', note=''),
                       dict(label='x'*41, note=''), dict(label='', note='x'*501),

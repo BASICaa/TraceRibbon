@@ -16,7 +16,7 @@ const graphView=(()=>{
    restore(priorCamera)
    priorCamera=null
   }
- })
+ },{capture,restore})
  const svgEl=(tag,attrs)=>{
   const e=document.createElementNS(ns,tag)
   for(const [key,value] of Object.entries(attrs))e.setAttribute(key,value)
@@ -519,8 +519,8 @@ const graphView=(()=>{
   observer.observe(frame,{box:'border-box'})
   for(const n of nodes)observer.observe(n.el)
  }
- function capture(){
-  if(priorCamera)return priorCamera
+ function capture(currentGroup=false){
+  if(priorCamera&&!currentGroup)return priorCamera
   return nodes.length?{scale,fitMode,left:frame.scrollLeft,top:frame.scrollTop}:null
  }
  function restore(state){

@@ -36,7 +36,15 @@
 .map .wire[data-weight=bold]:not(.travel){stroke-width:5}
 .map .wire.defines[data-weight=bold]{stroke-dasharray:7 10}
 .map .wire.unresolved[data-weight=bold]{stroke-dasharray:1 10}
-#mapNotes,#annotate,#pathGroups{color:var(--file);background:var(--filebg);border:1px solid var(--line)}
+#mapNotes,#annotate,#pathGroups,#mapViews{color:var(--file);background:var(--filebg);border:1px solid var(--line)}
+.viewSave{display:flex;align-items:end;gap:8px}
+.viewSave label{flex:1}
+.viewSave button{min-height:37px}
+#body .viewOption{display:flex;align-items:center;gap:8px;color:var(--ink);cursor:pointer}
+.viewPreview{border:1px solid var(--edge);border-radius:6px;overflow:hidden}
+.viewPreview svg{display:block;width:100%;height:auto;max-height:42dvh}
+.viewInventory summary{cursor:pointer;color:var(--file)}
+.viewInventory p{white-space:pre-wrap;max-height:150px;overflow:auto;font:12px/1.6 var(--mono);margin-top:7px}
 #mapTools{display:flex;gap:4px}
 #mapTools:not(:has(button:not([hidden]))),.list #mapTools{display:none}
 #pathFocus{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;padding:5px var(--inset);background:var(--bar);border-top:1px solid var(--line);font-size:13px}
@@ -92,14 +100,17 @@
  #direction{height:28px}
 }
 @media(min-width:571px) and (max-width:670px){
- #legend{gap:10px}
+ #legend{gap:6px}
+ #legend span{gap:3px}
  #legend span:before{width:16px}
  #legend .callKey:after{left:12px}
  #direction{width:94px;padding-inline:2px}
  #transform .divider{display:none}
- #transform button{padding-inline:3px}
+ #transform button{padding-inline:2px}
+ #transform #arrange{padding-inline:4px;font-size:12px}
+ #mapTools button{padding-inline:3px}
 }
-@media(max-width:520px){
+@media(max-width:570px){
  .instruments{padding-block:2px}
  body:has(.map #transform) footer{padding-block:3px}
  #transform{width:100%;justify-content:space-between;flex-wrap:wrap}
@@ -114,4 +125,10 @@
  #arranger #paintTarget{max-width:145px}
  #arrangeHelp{max-width:100%;font-size:12px}
  #swatches{gap:1px}
+}
+@media(max-width:390px){
+ #mapTools{gap:2px}
+ #mapTools button{padding-inline:3px}
+ #legend{gap:6px}
+ #legend span{gap:3px}
 }

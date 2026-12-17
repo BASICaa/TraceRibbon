@@ -85,7 +85,7 @@ function radialLayout(nodes,center){
 }
 
 // View preferences never enter the source graph, host messages or shared tours.
-function createArranger(scene,redraw,zoom,frameGroup){
+function createArranger(scene,redraw,zoom,frameGroup,camera){
  const direction=$('direction'),bar=$('arranger'),toggle=$('arrange')
  const picker=$('paintTarget'),palette=$('swatches'),help=$('arrangeHelp')
  const annotate=$('annotate'),notes=$('mapNotes'),weight=$('lineWeight')
@@ -96,6 +96,7 @@ function createArranger(scene,redraw,zoom,frameGroup){
  const publish=$('saveLayout'),status=$('layoutStatus')
  let nodes=[],edges=[],view,project,scope,scopeId,revision,editing=false,selection=[],drag,trace=false
  let past=[],future=[],persistent=true,frame=0,adding=false
+ let named=[],graph
  const paths=createPathGroups(scene,change,()=>{
   if(picker.value!=='node')return targets().filter(t=>t.line)
   if(selection.length===1)return [...selection[0].incoming,...selection[0].out]
@@ -130,12 +131,11 @@ function createArranger(scene,redraw,zoom,frameGroup){
   direction.value=modes.includes(mode)?mode:'auto'
   direction.querySelector('[value=free]').disabled=trace
   if(trace&&direction.value==='free')direction.value='auto'
-  view={base:'auto',places:{},colors:{},weights:{},annotations:{},locks:[],snap:dataView?.snap===true}
+  $('mapViews').hidden=trace
   publish.hidden=map.layouts===undefined
   publish.disabled=map.layouts===null
   status.textContent=publish.disabled?'Project layouts unavailable · Local edits only':
    dataView?.dirty?(persistent?'Local changes':'Session only'):saved?'Project layout':''
-  if(modes.slice(0,-1).includes(dataView?.base))view.base=dataView.base
   const seen=new Map()
   for(const n of nodes){
    const id=n.identity||n.el.querySelector('[data-id]')?.dataset.id||n.el.textContent
@@ -148,8 +148,16 @@ function createArranger(scene,redraw,zoom,frameGroup){
    e.key='e'+key(e.from.key+'|'+e.to.key+'|'+e.kind)
    e.groupKey=e.site?'e'+key(JSON.stringify(e.site)):e.key
   }
-  view.groups=readPathGroups(dataView?.groups)
+  graph=key(JSON.stringify([nodes.map(n=>n.key).sort(),edges.map(e=>e.groupKey).sort()]))
   paths.mount(nodes,edges,trace)
+  view=readLayout(dataView)
+  named=readNamedViews(dataView?.views,readLayout,modes)
+  past=[];future=[];paint()
+ }
+ function readLayout(dataView){
+  const view={base:'auto',places:{},colors:{},weights:{},annotations:{},locks:[],snap:dataView?.snap===true}
+  if(modes.slice(0,-1).includes(dataView?.base))view.base=dataView.base
+  view.groups=readPathGroups(dataView?.groups)
   // Ignore malformed stored values, including non-finite coordinates.
   for(const [id,p] of Object.entries(dataView?.places||{})){
    if(/^n[\w-]+$/.test(id)&&Array.isArray(p)&&p.length===2&&p.every(v=>Number.isFinite(v)&&v>=12&&v<50000))view.places[id]=p
@@ -164,7 +172,7 @@ function createArranger(scene,redraw,zoom,frameGroup){
    if(/^[ne][\w-]+$/.test(id)&&validNote(a))view.annotations[id]={label:a.label,note:a.note}
   }
   if(Array.isArray(dataView?.locks))view.locks=dataView.locks.filter(k=>typeof k==='string'&&Object.hasOwn(view.places,k))
-  past=[];future=[];paint()
+  return view
  }
  const fixed=n=>view.locks.includes(n.key)
  function validNote(a){
@@ -322,13 +330,26 @@ function createArranger(scene,redraw,zoom,frameGroup){
   drag=null
   if(editing)edit(false)
   paths.clear()
+  $('mapViews').hidden=true
   for(const n of nodes){delete n.el.dataset.paint;n.tag?.remove()}
   notes.hidden=true
   nodes=[];edges=[];selection=[]
  }
- function state(){return {mode:direction.value,view:structuredClone(view)}}
+ function manualCamera(currentGroup=false){
+  const position=camera.capture(currentGroup)
+  return position&&!position.fitMode?{scale:position.scale,left:position.left,top:position.top}:null
+ }
+ function snapshot(){
+  const focus=paths.capture()
+  if(focus?.only)focus.camera=manualCamera(true)
+  return {graph,layout:{...structuredClone(view),mode:direction.value},focus,camera:manualCamera()}
+ }
+ // Entries are immutable. Undo can retain the previous list without recursively
+ // copying every named layout on every drag.
+ function state(){return {shot:snapshot(),named}}
+ function layoutRecord(){return {...view,mode:direction.value,views:named}}
  function cache(dirty=false){
-  write(scope,{...view,mode:direction.value,revision,dirty})
+  write(scope,{...layoutRecord(),revision,dirty})
   write(project,direction.value)
  }
  function save(){
@@ -339,7 +360,7 @@ function createArranger(scene,redraw,zoom,frameGroup){
  publish.onclick=()=>locked(async()=>{
   if(drag||trace||!editing)return
   try{
-   const record=await call('save_layout',{scope:scopeId,revision,layout:{...view,mode:direction.value}})
+   const record=await call('save_layout',{scope:scopeId,revision,layout:layoutRecord()})
    map.layouts[scopeId]=record
    revision=record.revision
    cache()
@@ -358,7 +379,32 @@ function createArranger(scene,redraw,zoom,frameGroup){
   if(!from.length||drag)return
   to.push(state())
   const previous=from.pop()
-  direction.value=previous.mode;view=previous.view;save();redraw(true)
+  named=previous.named
+  restoreView(previous.shot)
+ }
+ function restoreView(shot){
+  paths.restore(null)
+  direction.value=shot.layout.mode
+  view=readLayout(structuredClone(shot.layout))
+  save();redraw(true)
+  if(shot.camera)camera.restore({...shot.camera,fitMode:null})
+  if(shot.focus?.only&&editing)edit(false)
+  paths.restore(shot.focus)
+  if(shot.focus?.camera)camera.restore({...shot.focus.camera,fitMode:null})
+ }
+ $('mapViews').onclick=()=>{
+  if(drag||trace||!nodes.length)return
+  showMapViews({
+   nodes,edges,graph,view,snapshot,entries:()=>named,
+   replace:list=>change(()=>{named=list}),
+   open:shot=>{
+    past.push(state());if(past.length>32)past.shift()
+    future=[]
+    if(editing)edit(false)
+    restoreView(shot)
+   },
+   storage:()=>persistent?'Stored in this browser when available.':'Session only.'
+  })
  }
  $('undoLayout').onclick=()=>undo(past,future)
  $('redoLayout').onclick=()=>undo(future,past)
@@ -385,7 +431,6 @@ function createArranger(scene,redraw,zoom,frameGroup){
    if(direction.value==='free'&&!Object.keys(view.places).length){
     const previous=read(project)
     if(modes.slice(0,-1).includes(previous))view.base=previous
-    write(scope,view)
    }
    save()
   }

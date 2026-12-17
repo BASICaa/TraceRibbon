@@ -21,9 +21,12 @@ def _match(pattern, value):
     return isinstance(value, str) and re.fullmatch(pattern, value)
 
 
-def validate(layout):
+def validate(layout, *, nested=False):
     required = {"mode", "base", "places", "colors", "locks", "snap"}
-    _check(isinstance(layout, dict) and required <= set(layout) <= required | {"weights", "annotations", "groups"})
+    optional = {"weights", "annotations", "groups"}
+    if not nested:
+        optional.add("views")
+    _check(isinstance(layout, dict) and required <= set(layout) <= required | optional)
     _check(layout["mode"] in MODES and layout["base"] in MODES[:-1] and type(layout["snap"]) is bool)
     places, colors, locks = layout["places"], layout["colors"], layout["locks"]
     _check(isinstance(places, dict) and len(places) <= 256)
@@ -62,6 +65,32 @@ def validate(layout):
         names.add(name.lower())
         _check(isinstance(edges, list) and 0 < len(edges) <= 768)
         _check(all(_match("e" + KEY, edge) for edge in edges) and len(set(edges)) == len(edges))
+    views = layout.get("views", [])
+    _check(isinstance(views, list) and len(views) <= 12)
+    names = set()
+    for item in views:
+        _check(isinstance(item, dict) and set(item) == {"name", "graph", "layout", "focus", "camera"})
+        name, focus, camera = item["name"], item["focus"], item["camera"]
+        _check(isinstance(name, str) and 0 < len(name) <= 48 and name == name.strip())
+        _check(not re.search(r"[\x00-\x1f\x7f\ud800-\udfff]", name) and name.lower() not in names)
+        names.add(name.lower())
+        _check(_match(KEY, item["graph"]))
+        validate(item["layout"], nested=True)
+        cameras = [camera]
+        if focus is not None:
+            _check(isinstance(focus, dict) and {"name", "only"} <= set(focus) <= {"name", "only", "camera"})
+            _check(type(focus["only"]) is bool and
+                   any(g["name"] == focus["name"] for g in item["layout"].get("groups", [])))
+            if "camera" in focus:
+                _check(focus["only"])
+                cameras.append(focus["camera"])
+        for camera in cameras:
+            if camera is None:
+                continue
+            _check(isinstance(camera, dict) and set(camera) == {"scale", "left", "top"})
+            for key, value in camera.items():
+                lo, hi = (0.02, 2.5) if key == "scale" else (0, 1000000)
+                _check(type(value) in (float, int) and lo <= value <= hi)
 
 
 def read_layouts(store, owner):

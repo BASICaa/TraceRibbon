@@ -171,5 +171,11 @@ function createPathGroups(scene,change,selectedEdges,finishEditing,frameGroup){
   name.focus()
  }
  menu.onclick=()=>groups.length?list():editor(null)
- return {mount,clear,render,unfilter(){if(isolated){isolated=false;render(groups)}}}
+ function capture(){return active?{name:active,only:isolated}:null}
+ function restore(saved){
+  active=saved?.name||null
+  isolated=!!saved?.only
+  render(groups)
+ }
+ return {mount,clear,render,capture,restore,unfilter(){if(isolated){isolated=false;render(groups)}}}
 }

@@ -117,6 +117,16 @@ Shift-click more cards, or turn on **Multi-select** and tap the cards you want. 
 
 **Arrange → Save to project** stores this view's layout, styles, notes, path groups, locks and grid setting in `.flowpilot/layouts.json`. Anyone with that file can read the notes and group names. Open the same view in another canvas session to restore it. If another session saved first, refresh to load its version. A refresh after a conflict replaces your unsaved changes for that view. Without an explicit save, edits stay in the current canvas and local browser storage when available. Shared tours and recorded evidence exclude these preferences.
 
+### Save and share a map view
+
+Open **Views** beside the legend. Enter a name and choose **Save view**. Save up to 12 arrangements of the current map. Each remembers its layout, colors, notes, path groups, active filter and camera. Try saving a full overview and a second view with **Only this group** turned on.
+
+Choose a name to open its saved arrangement. Switching uses the graph already on screen. **Manage** lets you rename, replace or delete a view. Arrange's undo button can reverse a switch or edit. **Reset view** clears the working layout and keeps your named copies. If the graph changes, review the new map before replacing an incompatible view.
+
+Views stay in browser storage when available. **Arrange → Save to project** includes all named copies for this map in the layout file, including their private notes. The project layout file has a 256 KiB limit.
+
+To share a picture, open the desired view and choose **Views → Review export**. The static SVG covers the entire displayed graph, including cards outside the viewport. Use **Only this group** first to exclude other connections. Card names and short annotation labels are optional. Check the preview and **Review all exported text** before choosing **Download SVG**. File paths and private wording can appear in the text you enable. Source bodies, long notes, saved view names and recorded values stay out of the picture. The SVG opens offline.
+
 ## Keep a map current
 
 Open the same folder in Codex and Claude Code. Both use the saved `.flowpilot` map. Save a Python file and leave the canvas visible. After a short pause, TraceRibbon groups nearby saves, reparses changed files and reopens the selected definition when it still exists. A changed definition can mark an explanation or tour stop for review. Your words stay saved.
