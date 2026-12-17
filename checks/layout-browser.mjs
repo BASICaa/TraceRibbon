@@ -155,6 +155,8 @@ async function namedViews(app,reopen){
  await menu.click()
  await primary.click()
  const svg=$('.viewPreview svg')
+ assert.equal(await svg.locator('text').first().textContent(),'Static map · 2 nodes · 1 link')
+ assert.equal(await svg.locator('text').first().getAttribute('textLength'),null)
  assert.doesNotMatch(await svg.textContent(),/parcel|checkout|Delivery rule/i)
  let downloads=0
  p.on('download',()=>downloads++)

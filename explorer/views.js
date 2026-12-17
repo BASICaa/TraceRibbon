@@ -157,19 +157,22 @@ function viewDiagram(model,names,labels){
  const h=Math.max(...bounds.map(b=>b.y+b.height))-top+54
  svg.setAttribute('viewBox',[left,top,w,h].join(' '))
  svg.setAttribute('width',Math.ceil(w));svg.setAttribute('height',Math.ceil(h))
+ const metrics=document.createElement('canvas').getContext('2d')
+ metrics.font='13px monospace'
  function caption(value,x,y,fill,width){
   const chars=[...value.replace(/[\x00-\x1f\u202a-\u202e\u2066-\u2069\ufffe\uffff\ud800-\udfff]/gu,' ')]
   const limit=Math.max(2,Math.floor(width/7))
   const label=chars.length>limit?chars.slice(0,limit-1).join('')+'…':chars.join('')
   const t=make('text',{x,y,fill,'text-anchor':'middle'})
-  if(chars.length*8>width||/[^\x20-\x7e]/.test(label)&&chars.length*13>width){
+  if(metrics.measureText(label).width>width){
    t.setAttribute('textLength',width)
    t.setAttribute('lengthAdjust','spacingAndGlyphs')
   }
   t.textContent=label;text.push(label);svg.append(t)
  }
  svg.append(make('rect',{x:left,y:top,width:w,height:h,fill:color('base')}))
- caption('Static map · '+cards.length+' nodes · '+lines.length+' links',left+w/2,top+27,color('muted'),w-12)
+ const count=(items,word)=>items.length+' '+word+(items.length===1?'':'s')
+ caption('Static map · '+count(cards,'node')+' · '+count(lines,'link'),left+w/2,top+27,color('muted'),w-12)
  const defs=make('defs')
  svg.append(defs)
  lines.forEach((e,i)=>{
