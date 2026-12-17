@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; media-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>The checkout bug · TraceRibbon Python replay</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#141517;color:#f2f1ed;font:16px/1.5 system-ui,sans-serif}
+main{width:min(1140px,92vw,calc((100svh - 240px)*16/9));min-width:min(92vw,760px);margin:auto;padding:20px 0 36px}
+header,footer,.brand{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,footer{justify-content:space-between}
+header{border-bottom:1px solid #38393d;padding-bottom:16px}
+.brand{font-weight:700;font-size:19px;letter-spacing:-.45px;color:inherit;text-decoration:none}
+svg,a{color:#ffb576}a{text-underline-offset:4px}a:hover{color:white}
+a:focus-visible,summary:focus-visible{outline:3px solid #ffb576;outline-offset:5px}
+h1{font-size:clamp(25px,3vw,38px);line-height:1.16;letter-spacing:-.035em;margin:22px 0 18px;text-wrap:balance}
+video{width:100%;display:block;aspect-ratio:16/9;background:#101113;border-radius:7px;outline:1px solid #43454a}
+footer{color:#c1c2c7;font-size:14px;margin:14px 0 18px}
+details{border-top:1px solid #38393d;padding-top:15px;color:#c1c2c7}
+summary{cursor:pointer;width:fit-content;color:#f2f1ed}
+p{max-width:74ch}code{font-size:1em;color:#f4bf93}
+@media(max-width:510px){header{font-size:14px}.brand{font-size:17px;gap:6px}main{padding-top:13px}}
+</style>
+<main>
+<header>
+<a class="brand" href="https://github.com/BASICaa/TraceRibbon">
+<svg width="25" height="25" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2.7" aria-hidden="true"><path d="M5 22V8a3 3 0 0 1 3-3h15M5 22c0-8 5-9 13-9"/><circle cx="5" cy="22" r="2" fill="currentColor"/><circle cx="22" cy="13" r="3"/></svg>TraceRibbon</a>
+<a href="./">Try the checkout bug →</a>
+</header>
+<h1>Why did an $8 credit trigger a $6 delivery fee?</h1>
+<video playsinline controls muted preload="auto" aria-label="Recorded Python replay of the checkout test, with on-screen captions" src="checkout-replay.mp4"></video>
+<footer><span>Python replay · 36 seconds · Captioned, no audio</span>
+<a href="https://github.com/BASICaa/TraceRibbon/tree/main/examples/Shop">Read the Python example</a></footer>
+<details><summary>Read the walkthrough</summary>
+<p>The test runs the same $55 basket through checkout twice. Without a credit, delivery is free. Apply an $8 credit and delivery costs $6.</p>
+<p>Follow the second call from <code>test_discount()</code> to <code>checkout()</code>. On line 7 of <code>orders.py</code>, checkout subtracts the credit before calling <code>fee()</code>. The delivery rule on line 2 of <code>parcel.py</code> grants free delivery only when the amount is at least $50.</p>
+<p>Compare the two recorded calls. The first received $55 and returned $0. The second received $47 and returned $6. The credit put the basket below the free delivery threshold.</p>
+</details>
+</main>
+</html>
