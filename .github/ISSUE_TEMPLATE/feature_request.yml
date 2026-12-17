@@ -1,0 +1,21 @@
+name: Feature request
+description: Describe a change and how to verify it
+body:
+  - type: markdown
+    attributes:
+      value: "Public report. Omit private paths, credentials, recorded values and workspace maps. Report vulnerabilities privately per SECURITY.md."
+  - type: textarea
+    attributes:
+      label: "What are you trying to do?"
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: "What should happen?"
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: "How could we test it?"
+    validations:
+      required: true
