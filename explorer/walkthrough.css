@@ -1,0 +1,96 @@
+dialog{color:var(--ink);background:var(--bar);border:1px solid var(--edge);border-radius:11px;width:min(550px,96%);padding:0;max-height:92dvh;box-shadow:0 15px 50px #0003}
+dialog::backdrop{background:var(--backdrop)}
+dialog h2{padding:16px var(--inset);border-bottom:1px solid var(--line);font-size:17px;font-weight:600;letter-spacing:-.3px;line-height:1.35}
+dialog h2:focus{outline:none}
+dialog h3{line-height:1.3;font-size:19px;letter-spacing:-.35px}
+dialog pre{border:1px solid var(--line);border-radius:5px;font-size:13px}
+#body{display:grid;gap:12px;padding:18px var(--inset)}
+#body label{font-size:13px;color:var(--muted)}
+#body input:not([type=checkbox]),#body textarea{color:var(--ink);font-size:14px;width:100%;margin-top:5px}
+#body button:not(.entry,.primary),#actions button:not(.primary){border:1px solid var(--edge)}
+#body button[aria-pressed=true]:not(.entry){border-color:var(--accent)}
+#actions{background:var(--bar);border-top:1px solid var(--line);padding:12px var(--inset);position:sticky;bottom:0}
+#actions .primary{margin-left:auto}
+#actions button{min-height:35px;padding:6px 12px}
+#feedback{padding:0 var(--inset) 12px}
+dialog.walk{width:min(628px,96%)}
+.walk .stop{display:grid;gap:10px;padding:15px 0;border-block:1px solid var(--line)}
+.walk .claim{font-size:15px;white-space:pre-wrap}
+.walk .why{color:var(--muted)}
+.walk .references{font:13px/1.5 var(--mono);color:var(--file)}
+.walk .warning{color:var(--focus)}
+.walk .progress{display:flex;gap:4px;flex-wrap:wrap}
+.walk .progress button{min-width:32px}
+.walk .entry{width:100%;display:grid;gap:4px;background:var(--panel);border-radius:5px;padding:11px 12px;text-align:left;font-size:14px}
+.walk .entry:hover:enabled{background:var(--hover);box-shadow:inset 2px 0 var(--accent)}
+.walk .private{white-space:pre-wrap;color:var(--muted);padding:0 10px;border-left:2px solid var(--edge)}
+.walk summary{cursor:pointer;color:var(--accent);padding-block:7px}
+.walk button{text-wrap:pretty}
+.destinations{display:grid;gap:3px;max-height:46vh;overflow:auto;padding:3px}
+@media(max-width:570px){#actions{position:static}#body{padding-block:12px}}
+.compareLink{font-size:12px;color:var(--accent);min-height:24px;padding:2px 6px;background:var(--tint)}
+.comparison section{display:grid;gap:6px;border-bottom:1px solid var(--line);padding-block:14px}
+.comparison section:first-child{padding-top:0}
+.comparison h3{font-size:15px}
+.comparison .row{justify-content:space-between;margin-bottom:3px}
+.diffRow{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.diffRow code{font-size:13px}
+.diffRow>:last-child{margin-left:auto;font-size:12px}
+.comparison .outside{color:var(--danger)}
+.comparison section p{padding:10px 0 0;font-weight:500}
+.comparison .confirmed,.comparison section button{color:var(--accent)}
+.comparison details pre{padding:9px 0;margin-block:4px 10px}
+.comparison>button,.comparison section button{justify-self:start;margin-top:8px;font-size:12px}
+.comparison>button{color:var(--muted)}
+.comparison section .openTarget{display:inline-flex;align-items:center;gap:6px;border:0!important;margin:0;padding:2px 3px;min-height:26px}
+.openTarget .icon{width:14px}
+@media(max-width:360px){
+ .walk:has(.comparison) #actions button{padding-inline:6px;font-size:12px}
+}
+.runOutcome,.shareOutcome{font-size:13px;border-left:2px solid var(--accent);padding:9px 12px;background:var(--tint);line-height:1.55}
+.shareOutcome{margin-left:20px;align-items:flex-start}
+.shareOutcome span{flex:1}
+.shareOutcome small{flex-basis:100%}
+
+.captureChoice,.captureFields,.valuePane{border:1px solid var(--edge);border-radius:7px;background:var(--base);padding:12px}
+.captureChoice{display:grid;grid-template-columns:1fr auto;align-items:center;gap:6px}
+.captureChoice button{grid-area:1/2;font-size:12px}
+.captureChoice small,.captureChoice code{grid-column:1/-1}
+.captureFields{display:grid;gap:6px}
+.captureFields label{cursor:pointer;min-height:32px}
+.captureFields code{color:var(--ink)}
+.captureFields small{margin-left:auto}
+dialog.valueView{width:min(816px,96%)}
+.valueTitle{font-weight:600}
+.valuePair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.valuePair>:only-child{grid-column:1/-1}
+.valuePair select{display:block;width:100%;margin-top:5px;border:1px solid var(--edge);color:var(--ink);background:var(--base);border-radius:5px;font:13px var(--mono);padding:8px}
+.valuePanel{display:grid;gap:10px}
+.valueBar{border-block:1px solid var(--line);padding-block:10px;flex-wrap:nowrap}
+.valueBar .reading{margin-left:4px}
+.valueSummary{min-height:32px;justify-content:space-between}
+.valueSummary .valueJump{font-size:12px}
+.valuePane>.eyebrow{font-size:13px;font-weight:600}
+.valueBar input{flex:1;cursor:pointer;min-width:50px}
+.valueBar .primary{min-width:80px}
+.valueStatus,.verifiedCase{font-weight:600;font-size:13px;color:var(--file)}
+.valuePanel .different,.runSummary .valuesToggle{color:var(--accent)}
+.valuePane{display:grid;gap:8px;align-content:start}
+.valuePane .eyebrow{color:var(--file)}
+.valueField{display:flex;justify-content:space-between;align-items:baseline;gap:8px;border-top:1px solid var(--line);padding-top:8px}
+.valueField strong{font:600 16px var(--mono)}
+.valueExpression{font-size:13px;color:var(--muted)}
+@media(max-width:540px){
+ .valuePair{grid-template-columns:1fr;gap:6px}
+ .valuePane{padding:9px;gap:6px;grid-template-columns:1fr auto}
+ .valuePair select{font-size:12px;padding-inline:5px}
+ .valuePane>.eyebrow{font-size:12px}
+ .valuePane>:nth-child(n+3){grid-column:1/-1}
+ .valueBar{display:grid;grid-template-columns:auto 1fr auto;gap:4px 8px}
+ .valueBar .reading{grid-row:1;grid-column:2/-1;justify-self:end}
+ .valueBar input{width:100%;margin:0}
+ .valueBar .primary{grid-column:1/3;grid-row:1;justify-self:start}
+ .valueBar button{padding-inline:6px;font-size:12px}
+ .captureChoice{grid-template-columns:1fr}
+ .captureChoice button{grid-area:auto}
+}

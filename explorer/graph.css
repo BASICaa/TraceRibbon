@@ -1,0 +1,200 @@
+/* The scene and its SVG connections share one camera and one coordinate space. */
+#world{position:relative;flex:1;background:var(--base)}
+.map #world{min-height:320px;background:radial-gradient(var(--grid) .85px,transparent 1.1px) center / 20px 20px var(--base)}
+.map #viewport{
+ position:absolute;inset:0;overflow:auto;overscroll-behavior:contain;overflow-anchor:none;cursor:grab
+}
+.map #viewport:focus-visible{outline-offset:-3px}
+.map #viewport.dragging{cursor:grabbing;user-select:none}
+.map #plane{position:relative;overflow:clip}
+.map #results{display:block;position:absolute;transform-origin:0 0;margin:0}
+.map .graph,.map .connections{display:contents}
+.map .tile{position:absolute;left:var(--x);top:var(--y);width:var(--w);max-width:none;cursor:default;
+ border:1px solid var(--edge);border-radius:8px;background:var(--card);box-shadow:0 2px 3px #07080a12}
+.map .tile.open,.map .tile.anchor{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.map .card .node{min-height:76px;padding:12px 15px;gap:12px;border-radius:7px}
+.map .card .node>.icon:first-child{align-self:flex-start;margin-top:3px}
+.map .card .node .location{font-size:12px}
+.map .card .node code{font-size:16px}
+.map .card:is(.function,.method) .node code:after{content:'()';font-weight:400;color:var(--muted)}
+.map .card:is(.module,.folder){background:var(--filebg);border-color:color-mix(in srgb,var(--file) 44%,var(--line))}
+.map .card:is(.module,.folder) .node code{font-size:15px}
+.map .card:is(.module,.folder) .node{min-height:68px}
+.map button.tile{cursor:pointer}
+.map .tile:focus-within,.map .tile:hover{border-color:var(--accent)}
+.map .tile.active:not(.open){border-color:var(--accent)}
+.map .tile.unknown{border-style:dashed}
+.map .tile.unknown .relation,.warning{color:var(--focus)}
+.map .wires{position:absolute;inset:0;pointer-events:none;overflow:visible}
+.wire{stroke:var(--accent);stroke-width:2.2;fill:none;stroke-linejoin:round;stroke-linecap:round}
+.wire.defines{stroke:var(--wire);stroke-width:1.55;stroke-dasharray:5 5}
+.wire.unresolved{stroke:var(--muted);stroke-dasharray:1.5 6}
+.wire.active{stroke:var(--focus);stroke-width:2.8}
+#results:has(.wire.active) .wire:not(.active){opacity:.42}
+.map .bundle{position:absolute;transform:translate(-50%,-50%);z-index:2;border-radius:5px;min-height:26px;min-width:30px;max-width:60px;padding:3px 6px;font:12px var(--mono);background:var(--tint);border:1px solid var(--accent);color:var(--accent)}
+.map .bundle:hover{background:var(--accent);color:var(--on)}
+.moreCalls{display:block;width:100%;border-top:1px solid var(--line);border-radius:0 0 8px 8px;font-size:12px;padding:5px;color:var(--muted)}
+.list .moreCalls{text-align:left;padding-left:44px}
+.map .mapNotice{display:none}
+.map .mapNote{padding:10px 14px}
+.map .compact .card .node{padding:9px 8px;gap:5px;min-height:70px}
+.map .compact .card .node code{font-size:16px;letter-spacing:-.4px}
+.map .compact .card .node>.icon:first-child{width:14px;height:15px}
+.map .compact .card .node .location{font-size:14px;margin-left:-19px}
+.map .compact .card:is(.function,.method) .node code:after{content:none}
+.map .compact .node .pin{display:none}
+#mini{position:absolute;bottom:15px;right:15px;z-index:3;width:134px;height:84px;padding:5px;border-radius:5px;border:1px solid var(--edge);background:var(--bar);cursor:crosshair;touch-action:none;box-shadow:0 3px 10px #0002}
+#mini path,#mini .window{fill:none;stroke:var(--muted);vector-effect:non-scaling-stroke}
+#mini .place{fill:var(--wire)}
+#mini .marked{fill:var(--focus)}
+#mini .window{stroke:var(--accent);stroke-width:1.75;fill:var(--accent);fill-opacity:.16}
+.instruments,#legend,#legend span,#transform,#pages,.runLocation,.runState{display:flex;align-items:center}
+.instruments{justify-content:space-between;gap:16px;flex-wrap:wrap;background:var(--bar);border-top:1px solid var(--line);padding:4px var(--inset);color:var(--muted);font-size:12px}
+#legend{gap:20px;flex-wrap:wrap}
+#legend span{gap:8px;position:relative}
+#legend span:before{content:'';width:26px;border-top:2px solid var(--accent)}
+#legend .callKey:after{content:'';position:absolute;left:21px;border-left:6px solid var(--accent);border-block:4px solid transparent}
+#legend .defKey:before{border-top:2px dashed var(--wire)}
+#legend .unresolvedKey:before{border-top:2px dotted var(--muted)}
+#transform{margin-left:auto;gap:2px}
+#transform button{padding:5px}
+#transform #zoom{min-width:52px;color:var(--ink);font:13px var(--mono)}
+#transform #toggleMini[aria-pressed=true]{color:var(--accent);background:none}
+#transform #toggleMini:hover{background:var(--hover)}
+#pages:not(:empty){justify-content:center;gap:8px;padding:5px;background:var(--bar);border-top:1px solid var(--line)}
+#pages button{color:var(--accent)}
+#pages:empty,.list #legend,.list #transform,.list #mini,.map.empty .instruments,.list .instruments:has(#count:empty){display:none}
+#blank{position:absolute;inset:0;display:grid;place-content:center;text-align:center;gap:6px;padding:18px}
+#blank strong{font-size:17px;font-weight:600}
+#blank small{font-size:14px}
+.list #world:has(#blank:not([hidden])){min-height:160px}
+#replay{display:grid;grid-template-columns:1fr minmax(330px,44%);align-items:center;gap:3px 24px;padding:6px var(--inset) 10px;background:var(--panel);border-bottom:1px solid var(--edge)}
+#replay .runSummary{grid-column:1/-1;gap:10px}
+#replay .runSummary>.tool{margin-left:auto}
+.runState,.runLocation{font-size:13px;gap:7px;line-height:1.5}
+.runState{color:var(--accent)}
+#replay[data-state=failed] .runState,.failureSite,.exception b{color:var(--danger)}
+.runEntry{font-size:13px}
+.runSummary button{min-height:30px;font-size:12px;background:var(--hover)}
+.runSummary button.tool{background:none}
+.runSummary button:hover{color:var(--accent)}
+#replay>.warning{grid-column:1/-1}
+.transport{grid-area:2/2;flex-wrap:nowrap}
+.reading{font:12px var(--mono);color:var(--muted);white-space:nowrap;flex-shrink:0}
+.track{position:relative;display:flex;align-items:center;flex:1}
+.track input{width:100%;margin:0;cursor:pointer}
+.tick{position:absolute;top:-3px;height:5px;width:2px;background:var(--danger);pointer-events:none}
+.runLocation{flex-wrap:wrap;gap:3px 10px;font-weight:500;overflow-wrap:anywhere}
+.runLocation code{font-size:13px}
+.runEvidence{display:flex;align-items:center;gap:7px;color:var(--accent);padding:0 14px 10px}
+.runEvidence:before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor}
+.runEvidence.notSeen{color:var(--muted)}
+.runLine{background:var(--tint);border-left:3px solid var(--accent);padding-left:0;grid-template-columns:calc(4.3ch - 3px) 1fr}
+.runLine.raised{background:var(--dangerbg);border-color:var(--danger)}
+.runLine.raised i{color:var(--danger)}
+.runReview{display:block;white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:820px){
+ #replay{display:flex;flex-direction:column;align-items:stretch}
+ .runSummary{gap:4px}
+ .runLocation{order:1}
+ .transport{order:2}
+}
+@media(max-width:570px){
+ #mini{width:95px;height:60px}
+ .instruments{row-gap:2px;column-gap:5px}
+ #transform{gap:0}
+ #transform button{min-width:28px}
+ #transform #zoom{min-width:41px;padding:3px}
+ #legend{gap:10px}
+ #legend span{gap:5px}
+ #legend span:before{width:16px}
+ #legend .callKey:after{left:12px}
+ #count:not(:empty){order:2;width:100%;text-align:center}
+ #replay .runSummary{gap:4px 8px}
+ .runEntry{max-width:42%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .runSummary>.failureSite{order:4;flex:1 0 52%}
+ .runSummary button:not(.tool){order:5;flex:none}
+ .runSummary>small:not(.failureSite){font-size:11px}
+}
+@media(max-width:385px){
+ .map .branch.tile{padding-inline:9px}
+ .map .branch.tile code{font-size:14px}
+}
+@media(forced-colors:active){.wire{stroke:CanvasText}.map .tile,.open{border:1px solid CanvasText}}
+.webPicker{background:var(--bar);color:var(--ink);border:1px solid var(--edge);border-radius:5px;font:13px var(--mono);max-width:min(300px,100%);padding:6px}
+.webMap .bundle.webLink{max-width:90px;padding-inline:7px;font:12px 'Segoe UI',system-ui,sans-serif}
+.webMap .card.web .node code{font-size:14px}
+.webMap .card.unknown .location{color:var(--focus)}
+.webMap #legend,.webMap .automatic,body:has(.webMap) footer .sourceKey{display:none}
+.webMap #context .tool,.webGroup button{color:var(--accent)}
+.webMap #context .tool{margin-left:auto}
+.webGroup{border-bottom:1px solid var(--line);padding-block:8px}
+.webSite{padding-block:6px}
+body:has(.webMap) footer #stats{display:none}
+body:has(.webMap) footer:before{content:'Web · Static references'}
+.webSite pre{margin:8px 0;font-size:13px}
+.webSite strong{font:600 14px var(--mono)}
+.webSite small{margin-top:5px}
+@media(max-width:570px){.webMap #levels{padding-block:4px;gap:3px}.webPicker{flex:1 1 155px}.webMap #levels .level{min-height:28px}}
+@media(max-width:570px){
+ .webMap.list .node{display:grid;grid-template-columns:20px 1fr 16px;gap:4px 10px}
+ .webMap.list .connectionCount{display:block;color:var(--accent);grid-column:2;margin:0}
+ .webMap.list .node>.icon.arrow{grid-column:3;grid-row:1}
+}
+.webMap .resourceButton,#context .usage{color:var(--accent)}
+.webThumb{max-width:64px;max-height:54px;margin:4px 10px 4px 0;background:#eee;border-radius:4px}
+#body:has(.resourceList){grid-template-columns:1fr auto;align-items:end;gap:12px 8px}
+.resourceList{grid-column:1/-1}
+.resourceList button.entry{padding:10px 4px;width:100%;display:grid;grid-template-columns:125px 1fr auto;gap:2px 8px;text-align:left;border-radius:0;border-bottom:1px solid var(--line);align-items:baseline}
+.resourceList code{font:600 14px var(--mono)}
+.resourceList .entry span{font-size:12px;color:var(--accent)}
+.resourceList .entry small:last-child{grid-column:2/-1}
+@media(max-width:570px){
+ .resourceList button.entry{grid-template-columns:1fr auto}
+ .resourceList .entry code{grid-row:2;grid-column:1/-1}
+ .resourceList .entry small:last-child{grid-column:1/-1}
+ .webMap #context{flex-wrap:wrap}
+}
+
+/* The recorded view shares the normal graph camera, with one active transfer. */
+.runSummary .traceToggle{color:var(--accent);border:1px solid var(--edge)}
+.tracing :is(.mapbar,.history,#context,#logic,#pages,#legend,#count),
+body:has(.tracing) .sourceKey,body:has(.tracing) #stats{display:none}
+body:has(.tracing) footer:before{content:'Python · Recorded calls';color:var(--file)}
+.tracing #replay{display:flex;flex-flow:column;align-items:stretch;gap:6px;padding-block:9px}
+.tracing .runSummary{order:0}
+.tracing .traceTools{order:1}
+.tracing .transport{order:2}
+.tracing .runLocation{order:3;gap:5px 12px}
+.tracing .traceCaption{order:4;display:flex;align-items:baseline;gap:8px 14px;flex-wrap:wrap}
+.traceTools label{margin-left:auto;font-size:12px;color:var(--muted);gap:4px;cursor:pointer}
+.traceTools select{background:var(--bar);color:var(--ink);font:13px var(--mono);border:1px solid var(--edge);padding:5px;border-radius:4px}
+.traceTools button.primary{min-width:70px}
+.traceTools button:not(.primary){border:1px solid var(--edge)}
+.traceCaption strong{font:600 12px var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:.06em}
+.traceCaption.raised strong{color:var(--danger)}
+.traceCaption.gap strong,.motionHint{color:var(--file)}
+.motionHint:empty{display:none}
+.tracing .wire{stroke:var(--wire);stroke-width:1.75}
+.tracing .wire.travel{stroke:var(--accent);stroke-width:3}
+.traceDot{fill:var(--focus);stroke:var(--base);stroke-width:2}
+.tracing .tile.anchor{background:var(--tint)}
+.tracing .tile.raised{background:var(--dangerbg);border-color:var(--danger);box-shadow:0 0 0 1px var(--danger)}
+.tracing .card .node code{font-size:14px}
+@media(max-width:570px){
+ .runSummary:has(.traceToggle)>small:not(.failureSite){display:none}
+ #replay .runSummary .traceToggle{order:0}
+ .traceTools{gap:4px}
+ .traceTools button{padding-inline:6px;font-size:12px}
+ .traceTools button.primary{min-width:51px}
+ .traceTools .divider{display:none}
+ .traceTools label{margin-left:0}
+ .tracing .runLocation,.tracing .traceCaption{gap:2px 6px}
+ .tracing .runLocation small{font-size:11px}
+ .tracing .traceCaption code{font-size:12px}
+}
+body:has(.netMap) footer:before{content:'.NET · Static declarations'}
+#context.areaContext .tool+.tool{margin-left:4px}
+.netMap .card.web .node code{overflow-wrap:anywhere}
+.netMap .card.unknown .node code{color:var(--focus)}
+.netMap .bundle.webLink{max-width:100px}

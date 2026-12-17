@@ -1,0 +1,450 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline';style-src 'unsafe-inline';base-uri 'none';form-action 'none'">
+<title>TraceRibbon · Explorer</title>
+<style>
+/* interface.css */
+/* graph.css */
+/* function.css */
+/* walkthrough.css */
+/* studio.css */
+</style>
+<header>
+ <div class="identity">
+  <svg aria-hidden="true" viewBox="0 0 28 28" class="brand" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.7">
+   <path d="M5 22V8a3 3 0 0 1 3-3h15M5 22l7-7a4 4 0 0 1 3-1h6"/>
+   <circle cx="5" cy="22" r="2" fill="currentColor"/><circle cx="22" cy="14" r="3" fill="var(--bar)"/>
+  </svg>
+  <h1>TraceRibbon</h1><span class="slash">/</span><button id="project" title="Return to project overview">Explorer</button>
+ </div>
+ <label class="find" data-icon="search">
+  <input id="query" type="search" maxlength="160" placeholder="Find a file or function" aria-label="Find code" aria-keyshortcuts="/">
+  <kbd aria-hidden="true">/</kbd>
+ </label>
+ <nav aria-label="Project tools">
+  <div class="workspace" role="group" aria-label="Workspace">
+   <button id="explore" data-icon="map" title="Explore relationships and test paths" aria-controls="studio" aria-expanded="false"><span>Explore</span></button>
+   <button id="runs" data-icon="run" title="Debug a script or inspect a run" aria-haspopup="dialog"><span>Debug</span></button>
+   <button id="routes" data-icon="book" title="Record or resume a tour" aria-haspopup="dialog"><span>Tour</span></button>
+  </div>
+  <span class="divider"></span>
+  <button id="theme" data-icon="sun" aria-label="Switch to light theme" title="Switch to light theme"></button>
+  <button id="refresh" data-icon="refresh" aria-label="Refresh" title="Refresh project"></button>
+ </nav>
+</header>
+<main>
+ <div id="scope" class="strip row"></div>
+ <div id="features" class="strip row"></div>
+ <div id="resume" class="strip row"></div>
+ <p id="notice" role="status"></p>
+ <div id="desk">
+ <section id="surface" class="map" aria-label="Code explorer">
+  <nav class="mapbar" aria-label="Explore">
+   <div class="modes" role="group" aria-label="View">
+    <button id="map" data-icon="map" aria-pressed="true" title="Map"><span>Map</span></button>
+    <button id="list" data-icon="list" aria-pressed="false" aria-label="List functions and files" title="List functions and files"><span>List</span></button>
+    <button id="functionView" data-icon="code" aria-pressed="false" aria-label="Function Canvas" title="Function Canvas"><span>Function</span></button>
+   </div>
+   <div id="levels"></div>
+  </nav>
+  <div class="history">
+   <div id="focus"></div>
+   <div id="trail" role="navigation" aria-label="Recent views"></div>
+  </div>
+  <div id="context" class="row strip"></div>
+  <section id="replay" aria-label="Run replay" hidden></section>
+  <section id="logic" aria-label="Function Canvas" hidden></section>
+  <div id="world">
+   <div id="viewport"><div id="plane"><div id="results"></div></div></div>
+   <svg id="mini" tabindex="0" role="group" aria-label="Minimap. Drag or use arrow keys to pan." hidden></svg>
+   <div id="blank" hidden>
+    <strong id="blankTitle">No matches</strong><small id="blankHint"></small>
+   </div>
+  </div>
+  <div id="pages" class="row"></div>
+  <div class="instruments">
+   <div id="legend" aria-label="Static relationships">
+    <span class="callKey">Calls</span><span class="defKey">Defines</span><span class="unresolvedKey" hidden>Unresolved</span>
+   </div>
+   <span id="count"></span>
+   <div id="transform" role="group" aria-label="Graph zoom">
+    <button id="minus" data-icon="minus" aria-label="Zoom out" title="Zoom out (−)"></button>
+    <button id="zoom" aria-label="Reset to 100%" title="Actual size (0)">100%</button>
+    <button id="plus" data-icon="plus" aria-label="Zoom in" title="Zoom in (+)"></button>
+    <span class="divider"></span>
+    <button id="fit" data-icon="fit" aria-label="Fit" title="Fit all nodes (F)"></button>
+    <button id="toggleMini" data-icon="mini" title="Show minimap when zoomed in" aria-pressed="true" aria-label="Minimap"></button>
+   </div>
+  </div>
+ </section>
+ <aside id="studio" hidden aria-labelledby="studioTitle">
+  <div class="dock">
+   <div class="dockHead"><h2 id="studioTitle" tabindex="-1"></h2><button id="hideStudio" data-icon="close" aria-label="Close panel"></button></div>
+   <div id="dockBody"></div>
+   <div id="dockFoot" class="row"></div>
+  </div>
+ </aside>
+ </div>
+</main>
+<footer>
+ <span class="sourceKey" data-icon="code">Python<span> · Static map</span></span>
+ <span id="stats" role="status">Connecting to Codex…</span>
+ <span class="hint">Drag to pan <span>·</span> Ctrl + scroll to zoom</span>
+</footer>
+<dialog id="dialog" aria-labelledby="heading"><h2 id="heading"></h2><div id="body"></div><p id="feedback" role="status"></p><div class="row" id="actions"></div></dialog>
+<script>
+'use strict'
+const $=id=>document.getElementById(id)
+function el(tag,cls='',text=''){
+ const e=document.createElement(tag); e.className=cls; e.textContent=text; return e
+}
+function button(label,fn,cls=''){
+ const b=el('button',cls,label); b.onclick=fn; return b
+}
+let origin,seq=0,token,map,canSend=false,epoch=0,mode='map',selected=null,items=[]
+let stack=[],busy=false
+const waiting=new Map()
+let pageEdges=[],detail=null
+/* interface.js */
+/* graph.js */
+function post(body){parent.postMessage({jsonrpc:'2.0',...body},origin&&origin!=='null'?origin:'*')}
+function rpc(method,params){
+ return new Promise((ok,no)=>{
+  const id=++seq,timer=setTimeout(()=>{waiting.delete(id);no(Error('timeout'))},15000)
+  waiting.set(id,msg=>{clearTimeout(timer);msg.error?no(Error('denied')):ok(msg.result)})
+  post({id,method,params})
+ })
+}
+function unpack(result){
+ if(result?.isError)throw Error(result.content?.[0]?.text)
+ if(!result?._meta?.explorer)throw Error('missing_data')
+ return result._meta.explorer
+}
+async function call(operation,args={}){
+ const result=await rpc('tools/call',{name:'map_action',arguments:{operation,token,version:map?.version||{},args}})
+ return unpack(result)
+}
+function fail(err){
+ $('notice').textContent=({dotnet_changed:'.NET files changed. Reload .NET to update the relationships.',missing_dotnet_parser:'C# grammar unavailable. Install the .NET parser and rebuild TraceRibbon.',no_dotnet_sources:'No .NET files within the scan limits.',web_changed:'Web files changed. Open Web again to reload the relationships.',missing_web_parser:'Web parsers unavailable. Install the web dependencies and rebuild TraceRibbon.',web_limit:'Static graph too large. Open a smaller project folder.',no_web_sources:'No supported web files within the scan limits.',source_changed:'Source changed. Refresh and reselect.',stale_snapshot:'The map changed. Refresh and reselect.',wrong_project:'Different project. Reopen TraceRibbon in the intended workspace.',unknown_symbol:'Definition unavailable. Refresh to check the map.',busy:'Another writer is active. Retry shortly.',denied:'The host declined the request.',timeout:'No reply from the host. Check the conversation before retrying.'})[err.message]||'Action unavailable. Refresh or reopen the bound project.'
+}
+async function locked(fn){
+ if(busy)return
+ busy=true;document.querySelector('main').inert=true;$('refresh').disabled=true
+ $('notice').textContent=''
+ try{await fn()}catch(e){fail(e)}
+ finally{
+  busy=false;document.querySelector('main').inert=false;$('refresh').disabled=false
+  const restored=document.querySelector('.open .node')||$('query')
+  restored.focus({preventScroll:true})
+ }
+}
+function change(op,args){
+ return locked(async()=>{
+  map=await call(op,args)
+  header()
+  if(selected){const view=graphView.capture();show(selected);if(view)graphView.restore(view)}
+ })
+}
+function scope(){
+ const bar=$('scope')
+ bar.replaceChildren()
+ const groups=$('features')
+ groups.replaceChildren()
+ if(map.features.length)groups.append(el('small','eyebrow','Features'))
+ for(const g of map.features){
+  const b=button(g.name+(g.status==='current'?'':' · '+g.status),()=>{$('query').value=g.name;search()})
+  b.disabled=g.status!=='current';groups.append(b)
+ }
+ if(!map.pins.length)return
+ bar.append(icon('pin'),el('small','eyebrow','Bookmarks'))
+ for(const p of map.pins){
+  const pair=el('div','row')
+  const go=button(p.name+(p.status==='current'?'':' · '+p.status),()=>visit(p.id))
+  go.disabled=p.status!=='current'
+  const remove=tool('Unpin '+p.name,'close',()=>change('unpin',{key:p.key}),true)
+  pair.append(go,remove);bar.append(pair)
+ }
+ const ids=map.pins.map(p=>p.id)
+ const ask=tool('Ask about pins','ask',()=>question(ids))
+ const group=button('Save feature',()=>editor('feature',ids))
+ ask.disabled=group.disabled=map.pins.some(p=>p.status!=='current')
+ bar.append(ask,group)
+}
+function header(){
+ scope()
+ routeHeader()
+ $('project').textContent=map.project
+ $('stats').textContent=map.files+(map.files===1?' file':' files')+' · '+map.definitions+(map.definitions===1?' symbol':' symbols')+' · Revision '+map.version.revision+
+ (map.invalid||map.skipped?' · '+map.invalid+' invalid · '+map.skipped+' skipped':'')+(map.warning?' · Recovery copy outdated':'')
+}
+function setMode(m,redraw=true){
+ mode=m
+ $('surface').className=m
+ for(const x of ['map','list'])$(x).setAttribute('aria-pressed',String(m===x))
+ if(redraw)drawResults()
+}
+function node(s,open=false){
+ const b=button('',()=>open?back():openCard(s),'node')
+ b.dataset.id=s.id;b.setAttribute('aria-expanded',String(open))
+ const info=el('span','entryTitle')
+ info.append(el('code','',s.kind==='module'?s.path:s.name),el('small','',subtitle(s)))
+ b.append(symbolIcon(s),info)
+ if(!open&&s.kind==='web')b.append(el('small','connectionCount',webRelation(s)))
+ else if(!open&&s.kind!=='resource')b.append(el('small','connectionCount',s.connections+(s.connections===1?' connection':' connections')))
+ if(s.kind!=='resource')b.append(icon(open?'close':'arrow'))
+ b.title=open?'Close source':s.name
+ if(!open)areaNode(b,s)
+ return b
+}
+function drawResults(){
+ if(traceMap)traceMap.close(false)
+ const results=$('results')
+ graphView.clear()
+ $('focus').replaceChildren()
+ navigationBar()
+ studio.paint()
+ if(renderFunction())return
+ const empty=!!current&&!selected&&!items.length
+ $('blank').hidden=!empty
+ if(empty){
+  const hasQuery=current.op==='search'&&current.args.query.trim()
+  $('blankTitle').textContent=hasQuery?'No matches':'No symbols here'
+  $('blankHint').textContent=hasQuery?'Try part of a filename or function name.':'Choose another level or refresh the project.'
+ }
+ if(mode==='map'){
+  graphView.mount(items,pageEdges,selected,detail)
+  return
+ }
+ const row=selected?Math.max(0,items.findIndex(s=>s.id===selected.item.id)):0
+ for(const [index,s] of items.entries()){
+  if(selected&&index===row)results.append(detail)
+  if(selected?.item.id===s.id)continue
+  const card=el('div','card');card.append(node(s))
+  if(!selected&&s.branches)card.append(branchButton(s))
+  results.append(card)
+ }
+ if(selected&&!items.length)results.append(detail)
+}
+function branch(link){
+ const target=link.peer
+ const b=target?button('',()=>visit(target.id),'branch'):el('div','branch')
+ const direction=link.direction==='Calls'?'Calls':'Called by'
+ const label=el('small','relation',direction)
+ label.prepend(icon(link.direction==='Calls'?'forward':'back'))
+ const name=el('code')
+ if(target)target.name.split('.').forEach((part,i)=>{
+  if(i)name.append('.',document.createElement('wbr'))
+  name.append(part)
+ })
+ else name.textContent=link.expression+' · '+link.status
+ b.append(label,name,
+  el('small','site',link.path+' · L'+link.line+' · col '+(link.column+1)),el('small','evidence',link.evidence))
+ if(!target)b.classList.add('unknown')
+ for(const s of link.candidates)b.append(button('Candidate · '+s.name+' L'+s.line,()=>visit(s.id)))
+ return b
+}
+async function impact(id,depth){
+ const ticket=epoch
+ try{
+  const result=await call('impact',{symbol_id:id,depth})
+  if(ticket!==epoch)return
+  const area=$('extra'),row=el('div','row')
+  row.append(el('small','','Possible callers · Depth'))
+  for(let n=1;n<=3;n++){
+   const b=button(n,()=>impact(id,n))
+   b.setAttribute('aria-pressed',String(depth===n));row.append(b)
+  }
+  area.replaceChildren(row)
+  for(const path of result.paths){
+   const b=button(path.level+' · '+path.caller.name+' → '+path.via,()=>visit(path.caller.id),'branch')
+   b.append(el('small','',path.path+' · L'+path.line));area.append(b)
+  }
+  area.append(el('small','',result.limited?'Depth or 32-caller limit reached.':'No further resolved callers.'))
+ }catch(e){fail(e)}
+}
+function show(data){
+ selected=data
+ const s=data.item
+ const card=el('article','detail open'),title=node(s,true),code=el('pre')
+ code.tabIndex=0;code.setAttribute('aria-label','Code for '+s.name)
+ renderSource(code,s)
+ card.append(title,code)
+ annotateRun(card,s,code)
+ if(s.truncated)card.append(el('small','','Partial source · first 60 lines or 3,200 characters'))
+ const tools=el('div','tools'),extra=el('div');extra.id='extra'
+ const pinned=map.pins.find(p=>p.id===s.id)
+ const pin=tool(pinned?'Unpin':'Pin','pin',()=>pinned?change('unpin',{key:pinned.key}):change('pin',{symbol_id:s.id}),true)
+ pin.setAttribute('aria-pressed',String(!!pinned))
+ pin.title=pinned?'Remove bookmark':'Save as a project bookmark'
+ pin.disabled=!pinned&&map.pins.length>=8
+ tools.append(tool('Focus','focus',()=>focusOn(s)),tool('Route to…','route',()=>chooseDestination(s)),
+  tool('Impact','impact',()=>impact(s.id,1)),pin,tool('Write explanation','note',()=>editor('explanation',[s.id]),true))
+ const ask=tool('Ask Codex','ask',()=>question([s.id]))
+ ask.classList.add('askCode')
+ tools.append(ask)
+ card.append(tools,extra)
+ for(const note of data.explanations){
+  const b=button('Author · '+note.status+' · Edit',()=>editor('explanation',[s.id],note),'branch')
+  const text=el('small','',note.text);text.dir='auto';b.append(text)
+  card.append(b)
+ }
+ const graph=el('div','graph'),links=el('div','connections')
+ for(const l of data.links)links.append(branch(l))
+ if(!data.links.length&&!data.children?.length)links.append(el('div','branch','No direct call sites in this snapshot.'))
+ for(const child of data.children||[]){
+  const b=button('',()=>visit(child.id),'branch')
+  b.append(el('small','','Defines'),el('code','',child.name),el('small','',child.path+' · L'+child.line))
+  links.append(b)
+ }
+ if(data.more_children)links.append(el('small','','Showing the first 24 definitions.'))
+ if(data.limited)links.append(el('small','','Showing a limited set of call sites.'))
+ graph.append(card,links)
+ detail=graph
+ drawResults()
+ title.focus({preventScroll:true})
+ if(mode==='map'){
+  if($('viewport').getBoundingClientRect().top>innerHeight-200)$('surface').scrollIntoView({block:'start'})
+  return
+ }
+ if(title.getBoundingClientRect().top<40)graph.scrollIntoView({block:'start'})
+ else if(code.getBoundingClientRect().bottom>innerHeight)scrollBy(0,Math.min(title.getBoundingClientRect().top-40,code.getBoundingClientRect().bottom-innerHeight+10))
+}
+const dialog=$('dialog')
+function form(heading,label,initial,limit){
+ $('heading').textContent=heading
+ const field=el('label','',label),input=el('textarea')
+ input.rows=3;input.dir='auto';input.maxLength=limit;input.value=initial
+ field.append(input)
+ $('body').replaceChildren(field)
+ $('actions').replaceChildren(button('Cancel',()=>dialog.close()))
+ $('feedback').textContent=''
+ dialog.showModal();input.focus()
+ return input
+}
+dialog.oncancel=e=>{if(busy)e.preventDefault()}
+async function submit(fn){
+ if(busy)return
+ busy=true
+ $('feedback').textContent='Checking the current map…'
+ const controls=[...dialog.querySelectorAll('button,textarea,input')].filter(e=>!e.disabled)
+ controls.forEach(b=>b.disabled=true)
+ try{await fn()}
+ catch(e){
+  const text=({busy:'Another run is active. Open Debug to check it.',sensitive_text:'Remove possible credentials, links or private paths from the visible wording first.',
+   verified_case_required:'Check the same test on the current source before attaching a result.',unrelated_stop:'Use a stop linked to a definition you changed and tested.',
+   failure_required:'Run the failing case again on the current source.',comparison_active:'End the current comparison first.',overlapping_scope:'Choose separate definitions or their parent file.',
+   invalid_selection:'Select at least one current stop.',preview_required:'Review the selected content again.',
+   invalid_portable:'One label or field cannot be shared. Check the selection.',draft_pending:'No draft yet. Check again after Codex replies.',expired_request:'Request expired. Start a new preview.',
+   review_required:'Review changed stops before opening reader preview.',ambiguous_symbol:'Multiple definitions match. Select a unique definition.',
+   invalid_scope:'Choose distinct definitions from the current map.',invalid_text:'Fill in all required fields.',stale_snapshot:'Source or scope changed. Close this dialog, refresh and reselect.',
+   source_changed:'Source changed. Refresh and reselect.',denied:'The host declined the request. Nothing was retried.',
+   timeout:'No reply. Check the conversation before trying again.',invalid_feature:'Use a unique feature name.',
+   scope_too_large:'Select fewer items for this message.',invalid_question:'Enter a question.'})[e.message]
+  if(dialog.open)$('feedback').textContent=text||'Action blocked. Check the scope and refresh.'
+  else fail(e)
+ }finally{busy=false;controls.forEach(b=>b.disabled=false)}
+}
+function question(ids,route,preset){
+ const input=form('Ask Codex','Question for '+ids.length+' selected symbol'+(ids.length===1?'':'s'),
+  preset||(route?'Explain this static call path step by step. Cite the call sites and identify anything that cannot be confirmed.':'What does this code do and what evidence supports that explanation?'),400)
+ const preview=button('Preview message',()=>submit(async()=>{
+  const args={ids,question:input.value,route}
+  const {message}=await call('preview',args)
+  if(typeof message!=='string'||!message)throw Error('invalid_preview')
+  const code=el('pre','',message);code.tabIndex=0;code.id='preview'
+  $('body').replaceChildren(code)
+  $('feedback').textContent=canSend?'Only this message goes to the current conversation.':'This host cannot send messages. Preview only.'
+  const cancel=button('Cancel',()=>dialog.close())
+  $('actions').replaceChildren(cancel)
+  if(canSend){
+   const send=button('Send to Codex',()=>submit(async()=>{
+    const check=await call('preview',args)
+    if(check.message!==message)throw Error('stale_snapshot')
+    const result=await rpc('ui/message',{role:'user',content:[{type:'text',text:message}]})
+    if(!result||result.isError)throw Error('denied')
+    dialog.close();$('notice').textContent='Message sent to this conversation.'
+   }),'primary')
+   $('actions').append(send)
+  }
+  cancel.focus()
+ }),'primary')
+ $('actions').append(preview)
+}
+function editor(kind,ids,note){
+ const group=kind==='feature'
+ const input=form(group?'Save feature':'Author explanation',
+  group?'Name these '+ids.length+' pinned symbols':'Private text linked to this definition · excluded from messages',
+  note?.text||'',group?64:2000)
+ $('actions').append(button('Save',()=>submit(async()=>{
+  map=await call('save',{kind,ids,text:input.value,key:note?.key||null})
+  dialog.close();header()
+  if(selected)await visit(selected.item.id,false)
+  $('notice').textContent='Saved locally.'
+ }),'primary'))
+}
+async function load(data){
+ if(token && token!==data.token)return
+ token=data.token
+ if(data.confirm)return confirmWorkspace(data)
+ map=data.map;studio.reset();endReplay();header()
+ await resetNavigation()
+ if(data.command)await runCommand(data)
+}
+window.addEventListener('message',e=>{
+ const m=e.data
+ if(e.source!==parent||parent===window||(origin&&origin!==e.origin)||m?.jsonrpc!=='2.0')return
+ if(m.method==='ui/notifications/tool-result'&&m.params?._meta?.explorer?.token&&!busy&&!dialog.open)load(unpack(m.params)).catch(fail)
+ else if(!m.method&&waiting.has(m.id)){
+  origin??=e.origin;waiting.get(m.id)(m);waiting.delete(m.id)
+ }
+})
+$('map').onclick=()=>chooseMode('map')
+$('list').onclick=()=>chooseMode('list')
+$('theme').onclick=()=>{
+ const light=document.documentElement.classList.toggle('light')
+ const title=light?'Switch to dark theme':'Switch to light theme'
+ $('theme').replaceChildren(icon(light?'moon':'sun'))
+ $('theme').setAttribute('aria-label',title)
+ $('theme').title=title
+}
+$('project').onclick=()=>browse('project')
+$('query').oninput=()=>search()
+document.addEventListener('keydown',e=>{
+ if(e.key==='/'&&!dialog.open&&!busy&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.target.closest('input,textarea')){
+  e.preventDefault();$('query').focus();$('query').select()
+ }
+})
+$('query').onkeydown=e=>{if(e.key==='Enter')document.querySelector('#results button')?.focus()}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&e.target!==$('query')&&!busy&&!dialog.open){if(traceMap)traceMap.source();else if($('studio').contains(e.target))studio.hide();else if(selected||stack.length)back()}})
+$('refresh').onclick=async()=>{
+ if(!map){$('stats').textContent='Reopen TraceRibbon Explorer from Codex to reconnect.';return}
+ await locked(async()=>{
+  ++epoch
+  const controls=[$('runs'),$('routes'),$('query'),$('project')]
+  controls.forEach(b=>b.disabled=true)
+  try{load({token,map:await call('refresh')})}
+  finally{controls.forEach(b=>b.disabled=false)}
+ })
+}
+async function connect(){
+ try{
+  if(parent===window)throw Error()
+  const host=await rpc('ui/initialize',{appInfo:{name:'TraceRibbon Explorer',version:'__EXPLORER_VERSION__'},appCapabilities:{},protocolVersion:'2026-01-26'})
+  if(host.protocolVersion!=='2026-01-26')throw Error()
+  canSend=!!host.hostCapabilities?.message?.text
+  post({method:'ui/notifications/initialized',params:{}})
+ }catch{$('stats').textContent='Open the project through TraceRibbon Explorer in Codex.'}
+}
+/* walkthrough.js */
+/* share.js */
+/* navigation.js */
+/* runs.js */
+/* replay.js */
+/* values.js */
+/* changes.js */
+/* commands.js */
+/* function.js */
+/* web.js */
+/* studio.js */
+connect()
+</script></html>

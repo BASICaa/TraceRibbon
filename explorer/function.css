@@ -1,0 +1,70 @@
+/* Shared shell, button, text and Python highlighter tokens. */
+.inside #world,.inside .instruments,.inside #pages,body:has(.inside) footer .hint{display:none}
+#logic{width:100%;max-width:1220px;margin:0 auto;padding:24px var(--inset) 40px}
+.logicHeading{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.logicHeading>.icon{width:24px;height:24px;color:var(--accent)}
+.logicHeading h2{font:600 21px/1.35 var(--mono);letter-spacing:-.4px}
+.logicHeading h2:focus{outline:none}
+.resultType{font-size:16px;color:var(--file)}
+.logicCaption{margin-top:5px}
+.logicDoc{margin-top:15px;max-width:72ch;line-height:1.55}
+.logicDoc span{font-size:12px;color:var(--muted);margin-right:10px}
+.logicColumns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:clamp(20px,4vw,48px);align-items:start;margin-top:22px}
+#logic h3{margin:0 0 8px;font-size:13px;font-weight:600;color:var(--muted)}
+#logic .outline h3:not(:first-child){margin-top:20px}
+.logicEvidence{position:sticky;top:14px}
+.logicSource,.stepSource{position:relative;padding:12px 0;border:1px solid var(--line);border-radius:6px;max-height:46vh;font-size:13px}
+.logicSource .highlight{background:var(--tint);box-shadow:inset 3px 0 var(--accent)}
+.logicSource .highlight i{color:var(--accent)}
+.origins{margin-top:24px}
+.origin{display:grid;grid-template-columns:1fr auto;align-items:center;width:100%;gap:3px 8px;padding:12px 8px;text-align:left;border-top:1px solid var(--line);border-radius:0}
+.origin>.icon{color:var(--muted);grid-row:1/4;grid-column:2}
+.origin .argument{color:var(--file);margin-top:4px;font-size:13px}
+.outline{--arm:16px;--step-gap:7px}
+.logicNode{position:relative}
+.logicRow{display:flow-root}
+.logicNode+.logicNode,.logicNode>.logicNode{padding-top:var(--step-gap)}
+.logicNode>.logicNode{margin-left:calc(2 * var(--arm))}
+/* Continue past siblings, then turn into the final card without a trailing line. */
+.logicNode>.logicNode:not(:last-child)::before,
+.logicNode>.logicNode>.logicRow>.logicStep::before{
+ content:'';position:absolute;box-sizing:border-box;left:calc(-1 * var(--arm));border-left:1px solid var(--wire);pointer-events:none
+}
+.logicNode>.logicNode:not(:last-child)::before{top:0;bottom:0}
+.logicNode>.logicNode>.logicRow>.logicStep::before{
+ top:calc(-1 * var(--step-gap));bottom:50%;width:var(--arm);
+ border-bottom:1px solid var(--wire);border-bottom-left-radius:7px
+}
+.logicRow>.tool{margin:2px 0;max-width:100%;font:12px var(--mono);color:var(--file);text-align:left}
+.logicStep{position:relative;border-radius:5px;display:grid;grid-template-columns:auto 1fr auto;width:100%;text-align:left;gap:4px 8px;padding:9px 12px;background:var(--bar);color:var(--ink)}
+.logicStep[aria-pressed=true]{box-shadow:inset 3px 0 var(--accent)}
+.logicStep:focus-visible{outline-offset:-2px;box-shadow:none}
+.logicStep code{grid-column:1/-1;font-size:14px;line-height:1.5;color:var(--ink)}
+.logicStep .stepLabel,.stepBranch,.stepLine{color:var(--muted);font-size:12px}
+.logicStep .stepLine{grid-column:3;text-align:right;font-family:var(--mono)}
+.stepBranch,.logicRow[data-kind=Return] .stepLabel,.logicRow[data-kind=Yield] .stepLabel{color:var(--file)}
+.logicRow[data-kind=Raise] .stepLabel{color:var(--danger)}
+.uncertain,.logicLimit{color:var(--focus)}
+.logicStep[aria-pressed=true] .stepLine{color:var(--accent)}
+.stepSource{display:none}
+@media(max-width:720px){
+ #logic{padding-top:16px}
+ .logicColumns{display:block;margin-top:16px}
+ .logicHeading h2{font-size:17px}
+ .logicEvidence{position:static}
+ .logicEvidence>h3,.logicSource,.logicEvidence>.logicLimit{display:none}
+ .stepSource{display:block;margin:4px 0 8px}
+ .outline{--arm:10px}
+ .logicStep{padding:9px}
+}
+@media(max-width:370px){
+ .modes{gap:0;padding-right:2px}
+ .modes button{min-width:25px;padding-inline:4px}
+}
+.summaryTools{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto}
+.summaryTools button{color:var(--accent);background:var(--tint)}
+.functionSummary:not(:empty){border-left:2px solid var(--file);margin-top:16px;padding:2px 14px;max-width:76ch}
+.functionSummary strong{font-weight:550;font-size:12px;color:var(--file)}
+.functionSummary p{line-height:1.55;margin:5px 0}
+.functionSummary button{font:12px var(--mono);background:var(--hover);color:var(--file);min-height:28px;margin-right:6px}
+@media(max-width:540px){.summaryTools{margin-left:0;width:100%}}

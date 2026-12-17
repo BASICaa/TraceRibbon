@@ -1,0 +1,2 @@
+Pillow==12.2.0
+defusedxml==0.7.1

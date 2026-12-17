@@ -1,0 +1,27 @@
+# Local code maps, drafts and private exports
+.flowpilot/
+.flowpilot_vault/
+*.flowpilot
+binding.json
+
+# Environment and development files
+.env
+.env.*
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.coverage
+node_modules/
+dist/
+build/
+*.log
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+.flow/
+.agents/
+.codex/

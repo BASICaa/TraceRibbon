@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline';style-src 'unsafe-inline';base-uri 'none';form-action 'none'">
+<title>TraceRibbon · Detached editor</title>
+<style>
+*{box-sizing:border-box;min-width:0}
+body{color-scheme:dark;background:#14161b;color:#eef0f4;max-width:760px;margin:auto;padding:clamp(14px,4vw,36px);font:16px/1.5 'Segoe UI',system-ui,sans-serif;overflow-wrap:anywhere}
+h1{font-size:1.75rem;letter-spacing:-.03em;margin:10px 0}
+p,label{color:#afb6c4}strong,code{color:#aabde3}
+article{border:1px solid #434b5b;background:#1b1e25;border-radius:14px;padding:18px;margin:18px 0}
+label,code{display:block;margin:10px 0}
+textarea,button,input{font:inherit;border:1px solid #434b5b;border-radius:8px;color:#eef0f4;background:#14161b;padding:10px;max-width:100%}
+textarea{display:block;width:100%;margin-top:5px;resize:vertical}
+button{cursor:pointer;background:#21252e;margin:4px}
+button:first-of-type{background:#aabde3;color:#18243b}
+:focus-visible{outline:3px solid #edc590;outline-offset:3px}
+#status{color:#edc590}
+</style>
+<strong>TraceRibbon · Offline editor</strong>
+<h1>Edit a detached walkthrough</h1>
+<p>Choose a .flowpilot file. Changes stay here until you save a copy. Source labels are historical and cannot access a project.</p>
+<input type="file" id="file" accept=".flowpilot" aria-label="Open editable snapshot">
+<p id="status" role="status"></p>
+<main id="fields"></main>
+<footer hidden id="actions">
+<p>Review every field and label above for private details before sharing.</p>
+<button id="save">Save editable copy</button><button id="html">Save offline HTML</button>
+</footer>
+<script>
+'use strict'
+const get=id=>document.getElementById(id)
+const template='__READER__'
+const limits={question:400,audience:100,title:100,claim:600,why:240}
+const sensitive=/(?:[a-z]:[\\/]|\\\\|(?:^|\s)[/~][^\s/]+\/|https?:\/\/|\b(?:password|api[_-]?key|token|secret)\s*[:=]|bearer\s+\S+|\b(?:sk-|ghp_)[\w-]{12,}|-----BEGIN [\w ]*PRIVATE KEY|[\x00-\x08\x0b-\x1f\u202a-\u202e\u2066-\u2069\ud800-\udfff])/iu
+let current
+function check(value){if(!value)throw Error('Invalid snapshot')}
+function keys(record,names){
+ check(record&&typeof record==='object'&&!Array.isArray(record))
+ check(Object.keys(record).sort().join(' ' )===names&&Object.keys(record).length===names.split(' ').length)
+}
+function prose(record,key){
+ const value=record[key]
+ check(typeof value==='string'&&value.trim()&&[...value].length<=limits[key]&&!sensitive.test(value))
+}
+function validate(doc){
+ keys(doc,'audience format question stops')
+ check(doc.format==='flowpilot.walkthrough/1')
+ prose(doc,'question');prose(doc,'audience')
+ check(Array.isArray(doc.stops)&&doc.stops.length&&doc.stops.length<=24)
+ for(const s of doc.stops){
+  keys(s,'claim references title why')
+  for(const key of ['title','claim','why'])prose(s,key)
+  check(Array.isArray(s.references)&&s.references.length&&s.references.length<=8)
+  for(const r of s.references){
+   keys(r,'line name')
+   check(Number.isInteger(r.line)&&r.line>0&&r.line<=2147483647)
+   check(typeof r.name==='string'&&/^[_\p{XID_Start}][_\p{XID_Continue}]{0,119}$/u.test(r.name))
+  }
+ }
+}
+function draw(){
+ const fields=get('fields')
+ fields.replaceChildren()
+ function field(parent,record,key,name){
+  const label=document.createElement('label'),input=document.createElement('textarea')
+  label.textContent=name;input.value=record[key];input.dir='auto';input.rows=key==='claim'?3:2
+  input.oninput=()=>{record[key]=input.value;get('status').textContent=''}
+  label.append(input);parent.append(label)
+ }
+ field(fields,current,'question','Question')
+ field(fields,current,'audience','Audience')
+ current.stops.forEach((s,i)=>{
+  const card=document.createElement('article')
+  field(card,s,'title','Stop '+(i+1)+' title')
+  field(card,s,'claim','Claim')
+  field(card,s,'why','Why continue?')
+  for(const r of s.references){
+   const code=document.createElement('code')
+   code.textContent=r.name+' · L'+r.line;card.append(code)
+  }
+  fields.append(card)
+ })
+ get('actions').hidden=false
+ get('html').hidden=template.startsWith('__')
+}
+get('file').onchange=async e=>{
+ const file=e.target.files[0]
+ if(!file)return
+ try{
+  check(file.size<=512000)
+  const doc=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer()))
+  validate(doc)
+  if(current&&!confirm('Replace the open copy? Unsaved edits will be lost.'))return
+  current=doc;draw();get('status').textContent=''
+ }catch{get('status').textContent='Cannot open this file. Check its version, fields and sensitive text. Any open copy is unchanged.'}
+ finally{get('file').value=''}
+}
+function save(kind){
+ try{validate(current)}catch{
+  get('status').textContent='Check empty or long fields, credentials and private paths.'
+  get('status').scrollIntoView();return
+ }
+ let data=JSON.stringify(current,null,2)
+ if(kind==='html'){
+  const source=new TextDecoder().decode(Uint8Array.from(atob(template),x=>x.charCodeAt(0)))
+  data=source.replace('<!--REVIEWED-->',()=>data.replaceAll('<','\\u003c'))
+ }
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([data],{type:'application/octet-stream'}))
+ a.download='edited.'+kind;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)
+}
+get('save').onclick=()=>save('flowpilot')
+get('html').onclick=()=>save('html')
+</script></html>

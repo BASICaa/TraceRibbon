@@ -1,0 +1,110 @@
+/* A single canvas with a collapsible investigation panel. */
+header{gap:clamp(12px,2vw,32px)}
+header nav{gap:4px}
+.workspace{display:flex;align-items:center;gap:4px}
+.workspace button{color:var(--muted);gap:7px;position:relative;font-size:13px;font-weight:600;min-height:34px;padding:5px 11px}
+.workspace button.chosen{color:var(--ink);background:var(--hover)}
+.workspace button.chosen svg{color:var(--accent)}
+.workspace button.chosen::before{content:'';position:absolute;bottom:-11px;height:2px;inset-inline:6px;background:var(--accent)}
+.workspace #routes.hasDraft::after{content:'';width:6px;height:6px;border-radius:50%;background:var(--accent)}
+#desk{display:flex;flex:1}
+#studio{order:1;flex:0 0 clamp(295px,27vw,374px);position:relative;background:var(--bar);border-inline-start:1px solid var(--line);font-size:13px}
+.dock{position:absolute;inset:0;display:flex;flex-direction:column;max-height:calc(100dvh - 56px)}
+.dockHead,.dockItem,.dockActions,.reviewLine{display:flex;align-items:center}
+.dockHead{padding:6px 12px 6px 18px;min-height:46px;border-block-end:1px solid var(--line);justify-content:space-between}
+.dockHead h2{font-size:15px;letter-spacing:-.25px;font-weight:600;outline:none}
+#hideStudio{padding:6px;color:var(--muted)}
+#dockBody{padding:16px 18px;overflow:auto;overscroll-behavior:contain;flex:1;min-height:0}
+#dockBody input[type=search]{width:100%;font-size:13px}
+#dockFoot{padding:12px;gap:4px;border-block-start:1px solid var(--line);background:var(--panel)}
+#dockFoot:empty{display:none}
+#dockFoot .primary{margin-inline-start:auto}
+#dockFoot .dockNote{margin-bottom:6px}
+#dockBody .tool{color:var(--accent);margin-top:8px}
+.dockName{display:block;font:600 16px/1.5 var(--mono);letter-spacing:-.3px}
+.dockDepth{border-block:1px solid var(--line);margin:15px 0;padding-block:6px}
+.dockDepth small{margin-inline-end:auto}
+.dockDepth button,.tourSteps button{min-width:28px;min-height:28px;font-size:12px;padding:4px}
+.dockLabel{font-size:11px;letter-spacing:.085em;text-transform:uppercase;color:var(--muted);font-weight:650;margin-block:21px 6px}
+.dockLabel:first-child{margin-block-start:0}
+.dockItem{position:relative;gap:10px;width:100%;text-align:start;border-radius:0;padding:11px 6px;min-height:50px;border-bottom:1px solid var(--line)}
+.dockItem .icon{color:var(--muted)}
+.dockItem>.icon:first-child{color:var(--file)}
+.dockItem .arrow{margin-inline-start:auto;width:14px}
+.dockText{display:grid;gap:3px}
+.dockText code{font:600 13px/1.45 var(--mono);overflow-wrap:anywhere}
+.dockText small{font-size:12px}
+.dockItem[aria-current],.tourSteps [aria-current]{background:var(--tint);box-shadow:inset 2px 0 var(--accent)}
+.dockItem[aria-current] code,.tourSteps [aria-current]{color:var(--accent)}
+.dockNote{font-size:12px;line-height:1.55}
+.dockItem+.dockNote,.dockActions+.dockNote{margin-block-start:12px}
+.ordinal{font:12px var(--mono);flex:none;color:var(--file);font-variant-numeric:tabular-nums}
+.dockActions{gap:3px;justify-content:space-between}
+.dockActions button{background:var(--hover);padding:5px 7px;font-size:12px}
+.dockActions button:first-child{color:var(--accent)}
+.stopList{position:relative;max-height:42dvh;overflow:auto;overscroll-behavior:contain;margin-bottom:12px}
+.tourTitle{font-size:18px;line-height:1.35;letter-spacing:-.45px;font-weight:600}
+.tourSteps{margin-block:14px;gap:5px}
+.tourSteps button{background:var(--hover)}
+.tourClaim{padding-block:16px;border-block:1px solid var(--line)}
+.tourClaim p,.reviewLine p{font-size:14px;line-height:1.55;margin-block:7px;white-space:pre-wrap;unicode-bidi:plaintext}
+.tourClaim h3,.tourTitle,.reviewLine strong,.tourClaim .dockNote{unicode-bidi:plaintext}
+.tourClaim .dockLabel{color:var(--file)}
+.tourClaim+.dockItem{margin-top:12px}
+.reviewLine{gap:14px;align-items:baseline;border-top:1px solid var(--line);padding-block:10px}
+.reviewLine .ordinal{font-size:14px}
+.sourceRow i[role=button]{color:var(--file);cursor:pointer;padding-right:10px}
+.sourceRow i[role=button]:hover,.sourceRow i[aria-pressed=true]{color:var(--accent);font-weight:bold;text-decoration:underline}
+.sourceRow.tourLine{background:var(--tint);box-shadow:inset 3px 0 var(--accent)}
+#studio:has(.tourSteps) .dockItem,.tourClaim+.dockItem{border:1px solid var(--edge);border-radius:5px}
+@media(min-width:941px){
+ #desk:has(#studio:not([hidden])) #replay{display:flex;flex-direction:column;align-items:stretch}
+ #desk:has(#studio:not([hidden])) .mapbar{gap:10px}
+ #desk:has(#studio:not([hidden])) #levels{gap:4px}
+}
+@media(max-width:940px){
+ #desk{flex-direction:column}
+ #studio{order:-1;flex:0 0 clamp(210px,32dvh,315px);border:0;border-bottom:1px solid var(--edge)}
+ .dockHead{min-height:36px;padding:2px var(--inset)}
+ #dockBody{padding:10px var(--inset)}
+ #dockFoot{padding:6px var(--inset)}
+ #dockFoot .dockNote{flex:1;margin:0}
+ .dockLabel{margin-block-start:12px}
+ .dockActions{justify-content:flex-start;gap:6px}
+ .stopList{max-height:none;overflow:visible}
+ .workspace{gap:2px}
+ .workspace button{padding-inline:7px}
+}
+@media(max-width:790px){
+ .workspace button{gap:4px;font-size:12px;padding:5px}
+ .workspace button .icon,.find kbd{display:none}
+ .workspace button span{position:static;clip-path:none;overflow:visible;width:auto;height:auto;white-space:nowrap}
+ .workspace #routes.hasReviews span{max-width:4ch;overflow:hidden}
+}
+@media(max-width:610px){
+ header{flex-wrap:wrap;gap:4px;padding-block:5px 8px}
+ .identity{max-width:calc(100% - 225px);gap:5px}
+ .find{order:1;flex-basis:100%;max-width:none}
+ .workspace button.chosen:before{display:none}
+ .workspace button.chosen{color:var(--accent);background:var(--tint)}
+ header nav{gap:1px}
+ header nav .divider{margin:0 2px}
+ .workspace button{padding:4px;min-width:28px}
+}
+@media(max-width:400px){
+ .identity .brand,header nav .divider{display:none}
+ .identity{max-width:calc(100% - 207px)}
+ header nav #refresh,header nav #theme{padding:5px;min-width:27px}
+ .workspace button{padding:4px 3px}
+ .workspace{gap:1px}
+ .identity h1{font-size:14px}
+}
+@media(max-width:345px){
+ .identity .slash,.identity #project{display:none}
+ .identity .brand{display:block}
+}
+#desk:has(#studio[data-pane=explore]) .pathTour{display:none}
+@media(max-width:570px){
+ #desk:has(#studio:not([hidden])) .map #world{min-height:355px}
+ #desk:has(#studio:not([hidden])) .map #mini{width:72px;height:44px;bottom:6px;right:6px}
+}

@@ -1,0 +1,63 @@
+import assert from 'node:assert/strict'
+import {existsSync} from 'node:fs'
+import {join} from 'node:path'
+
+export async function testCommands(app,server,data,root,messages){
+ const open=(command,target='',destination='')=>server.rpc('tools/call',{name:'open_map',arguments:{workspace:root,command,target,destination}})
+ const saved=join(root,'.flowpilot','project.json')
+ assert.equal((await open('execute')).isError,true)
+ const first=await app(360)
+ await first.$('#actions button').first().click()
+ assert(!existsSync(saved))
+ await first.p.close()
+ data.open=await open('open')
+ const start=await app(360)
+ await start.$('#actions .primary').click()
+ await start.$('#results .node').first().waitFor()
+ assert(existsSync(saved))
+ await start.p.close()
+ const display=async (command,target='',destination='',width=900)=>{
+  data.open=await open(command,target,destination)
+  assert.equal(data.open._meta.explorer.command,command)
+  assert.equal(data.open._meta.explorer.map.parsed,0)
+  return app(width)
+ }
+ const refresh=await display('refresh')
+ await refresh.$('#notice').filter({hasText:'Saved map reused'}).waitFor()
+ await refresh.p.close()
+ const explain=await display('explain','parcel.fee')
+ await explain.$('#heading').filter({hasText:'Ask Codex'}).waitFor()
+ await explain.$('#actions button').last().click()
+ await explain.$('#preview').filter({hasText:'parcel.fee'}).waitFor()
+ await explain.p.close()
+ const trace=await display('trace','orders.checkout','parcel.fee')
+ await trace.$('#context').filter({hasText:'Explain route'}).waitFor()
+ await trace.p.close()
+ const debug=await display('debug','orders.py')
+ await debug.$('#heading').filter({hasText:'Run orders.py?'}).waitFor()
+ await debug.$('#actions button').first().click()
+ await debug.$('#dialog').waitFor({state:'hidden'})
+ await debug.p.close()
+ const impact=await display('impact','parcel.fee')
+ await impact.$('#extra').filter({hasText:'orders.checkout'}).waitFor()
+ await impact.p.close()
+ const picker=await display('explain','order','',390)
+ await picker.$('#body .entry').first().waitFor()
+ assert(await picker.$('#body .entry').count()>1)
+ await picker.$('#body .entry').filter({hasText:'orders.estimate'}).click()
+ await picker.$('#heading').filter({hasText:'Ask Codex'}).waitFor()
+ await picker.p.close()
+ const present=await display('present','parcel.fee')
+ await present.$('#heading').filter({hasText:'New walkthrough'}).waitFor()
+ const {token,map}=data.open._meta.explorer
+ const call=async (operation,args)=>(await server.rpc('tools/call',{name:'map_action',arguments:{token,version:map.version,operation,args}}))._meta.explorer
+ const id=(await call('search',{query:'parcel.fee'})).items[0].id
+ await call('walk',{command:'create',question:'Delivery?',audience:'Developer',title:'Fee',claim:'Amount determines fee.',why:'Check credit.',ids:[id],note:'PRIVATE'})
+ await present.p.close()
+ const share=await display('export')
+ await share.$('#body .entry').first().click()
+ await share.$('#heading').filter({hasText:'Export walkthrough'}).waitFor()
+ await share.p.close()
+ assert.deepEqual(messages,[])
+ console.log('Eight canvas commands passed · first-use cancel, confirmation, ambiguous choice, review gates, no messages')
+}

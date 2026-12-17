@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline';style-src 'unsafe-inline';base-uri 'none';form-action 'none'">
+<title>TraceRibbon · Offline walkthrough</title>
+<style>
+*{box-sizing:border-box;min-width:0}
+:root{color-scheme:dark;--base:#14161b;--panel:#1b1e25;--card:#21252e;--ink:#eef0f4;--muted:#afb6c4;--line:#434b5b;--accent:#aabde3;--tint:#2a354b;--focus:#edc590;--on:#18243b;font:16px/1.55 'Segoe UI',system-ui,sans-serif}
+.light{color-scheme:light;--base:#f3f1ec;--panel:#fffefa;--card:#f7f8fa;--ink:#202a38;--muted:#4e5e6f;--line:#a2abbd;--accent:#304eab;--tint:#e7edff;--focus:#88421a;--on:white}
+body{max-width:1160px;margin:auto;padding:0 clamp(14px,4vw,48px) 32px;color:var(--ink);background:var(--base);overflow-wrap:anywhere}
+header,.row,footer,button{display:flex;align-items:center;gap:12px}
+header{height:80px;border-bottom:1px solid var(--line);font-size:1.15rem;letter-spacing:-.03em}
+svg,small{color:var(--accent)}
+small{font-size:.77rem;letter-spacing:.11em;text-transform:uppercase;font-weight:650}
+p,footer{color:var(--muted)}
+h1,h2{line-height:1.16;letter-spacing:-.035em;text-wrap:pretty;margin:12px 0}
+h1{font-size:clamp(1.7rem,4vw,2.7rem);max-width:36ch}
+h2{font-size:clamp(1.4rem,3vw,2rem)}
+#outcome{margin-block:14px;padding:12px 16px;border-left:3px solid var(--accent);background:var(--tint)}
+button{cursor:pointer;background:var(--panel);color:inherit;border:1px solid var(--line);padding:10px 15px;border-radius:10px;font:600 .92rem/1.45 'Segoe UI',system-ui,sans-serif;text-align:start;min-height:44px}
+button:enabled:hover,button[aria-current=step]{background:var(--tint);border-color:var(--accent);color:var(--accent)}
+button:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+button:disabled{opacity:.5;cursor:default}
+.primary{background:var(--accent);color:var(--on);border-color:transparent}
+header button,.row button:last-child{margin-left:auto}
+.intro{padding:clamp(22px,4vw,44px) 0}
+main{display:grid;grid-template-columns:minmax(210px,29%) 1fr;gap:clamp(16px,3vw,38px);align-items:start}
+nav{display:grid;gap:6px;max-height:65vh;overflow:auto;padding:4px}
+nav button{background:transparent;border-color:transparent;padding:12px;flex-shrink:0}
+nav span{flex:none;color:var(--accent);font:500 .9rem Consolas,monospace}
+article,dialog{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:clamp(16px,3vw,34px);color:var(--ink)}
+#claim{font-size:clamp(1.1rem,2vw,1.3rem);margin:18px 0 24px;white-space:pre-wrap}
+#why{white-space:pre-wrap}
+#inspect{background:var(--card);color:var(--accent);max-width:100%;overflow-wrap:anywhere}
+.row{border-top:1px solid var(--line);padding-top:18px;margin-top:24px;flex-wrap:wrap}
+footer{font-size:.85rem;justify-content:center;margin-top:24px}
+dialog{width:min(580px,94%);max-height:90dvh}
+dialog::backdrop{background:#070b13c9}
+code{display:block;color:var(--accent);background:var(--card);padding:10px;margin:6px 0;border-radius:7px}
+@media(max-width:680px){
+ header{height:66px}main{display:block}nav{display:flex;overflow:auto;margin-bottom:12px}
+ nav button{max-width:78vw;padding:9px}header small{display:none}.row{gap:6px}
+}
+</style>
+<header><svg width="26" height="26" viewBox="0 0 30 30" fill="none" stroke="currentColor" stroke-width="3.2" aria-hidden="true"><path d="M5 24V6h20M5 23q1-10 15-9"/><circle cx="23" cy="14" r="3.5"/><circle cx="5" cy="24" r="3"/></svg><strong>TraceRibbon</strong><small>Offline reader</small><button id="theme">Light theme</button></header>
+<section class="intro"><small id="audience" dir="auto"></small><h1 id="question" dir="auto"></h1></section>
+<main>
+<nav id="route" aria-label="Walkthrough stops"></nav>
+<article>
+<small id="count"></small>
+<section aria-live="polite"><h2 id="title" dir="auto"></h2><div id="claim" dir="auto"></div></section>
+<div id="outcome" hidden></div>
+<button id="inspect">View evidence</button>
+<p id="why" dir="auto"></p>
+<div class="row"><button id="prev">← Back</button><button class="primary" id="next">Next →</button></div>
+</article>
+</main>
+<footer id="origin">Static analysis · Source bodies omitted · No recorded execution</footer>
+<dialog id="detail" aria-labelledby="heading">
+<small>Evidence index</small><h2 id="heading" dir="auto"></h2>
+<p>Definition labels and line numbers from the reviewed snapshot. Order follows the author’s explanation.</p>
+<div id="refs"></div>
+<div class="row"><button id="other">Next evidence →</button><button id="resume" class="primary">Return to stop</button></div>
+</dialog>
+<script type="application/json" id="data"><!--REVIEWED--></script>
+<script>
+'use strict'
+const by=id=>document.getElementById(id)
+const {question,audience,stops}=JSON.parse(by('data').textContent)
+let index=0,peek=0
+by('question').textContent=question
+by('audience').textContent=audience
+const buttons=stops.map((s,i)=>{
+ const b=document.createElement('button'),n=document.createElement('span'),label=document.createElement('bdi')
+ n.textContent=String(i+1).padStart(2,'0')
+ label.textContent=s.title
+ b.append(n,label);b.onclick=()=>show(i);by('route').append(b)
+ return b
+})
+function show(i){
+ index=i
+ const s=stops[i]
+ by('count').textContent='Stop '+(i+1)+' of '+stops.length
+ for(const field of ['title','claim','why'])by(field).textContent=s[field]
+ by('outcome').hidden=!s.outcome
+ by('outcome').textContent=s.outcome||''
+ by('origin').textContent=s.outcome?'Recorded test summary · Source and trace omitted':'Static analysis · Source bodies omitted · No recorded execution'
+ by('prev').disabled=i===0
+ by('next').textContent=i===stops.length-1?'Start again ↺':'Next →'
+ buttons.forEach((b,j)=>b.setAttribute('aria-current',i===j?'step':'false'))
+ const rail=by('route'),b=buttons[i]
+ if(rail.scrollWidth>rail.clientWidth)rail.scrollLeft=b.offsetLeft-buttons[0].offsetLeft
+ if(rail.scrollHeight>rail.clientHeight)rail.scrollTop=b.offsetTop-buttons[0].offsetTop
+}
+function evidence(i){
+ peek=i
+ const s=stops[i]
+ by('heading').textContent=s.title
+ by('refs').replaceChildren()
+ s.references.forEach((r,j)=>{
+  const c=document.createElement('code')
+  c.textContent=(j?'Supporting · ':'Primary · ')+r.name+' · Line '+r.line
+  by('refs').append(c)
+ })
+ by('other').hidden=stops.length===1
+ by('resume').textContent='Return to stop '+(index+1)
+}
+by('inspect').onclick=()=>{evidence(index);by('detail').showModal()}
+by('other').onclick=()=>evidence((peek+1)%stops.length)
+by('resume').onclick=()=>by('detail').close()
+by('prev').onclick=()=>show(index-1)
+by('next').onclick=()=>show((index+1)%stops.length)
+by('theme').onclick=()=>{by('theme').textContent=document.documentElement.classList.toggle('light')?'Dark theme':'Light theme'}
+document.addEventListener('keydown',e=>{
+ if(e.altKey||e.ctrlKey||e.metaKey||by('detail').open)return
+ if(e.key==='ArrowRight'&&index+1<stops.length)show(index+1)
+ if(e.key==='ArrowLeft'&&index>0)show(index-1)
+})
+show(0)
+</script></html>
