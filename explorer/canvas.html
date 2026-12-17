@@ -5,6 +5,7 @@
 <style>
 /* interface.css */
 /* graph.css */
+/* arrange.css */
 /* function.css */
 /* walkthrough.css */
 /* studio.css */
@@ -64,12 +65,31 @@
    </div>
   </div>
   <div id="pages" class="row"></div>
+  <div id="arranger" hidden>
+   <span id="arrangeHelp" role="status"></span>
+   <select id="paintTarget" aria-label="Color target" hidden></select>
+   <div id="swatches" role="group" aria-label="Colors" hidden></div>
+   <div class="editActions">
+    <button id="undoLayout" title="Undo layout edit" aria-label="Undo layout edit">↶</button>
+    <button id="redoLayout" title="Redo layout edit" aria-label="Redo layout edit">↷</button>
+    <button id="resetLayout" title="Clear positions and colors in this view">Reset view</button>
+   </div>
+  </div>
   <div class="instruments">
    <div id="legend" aria-label="Static relationships">
     <span class="callKey">Calls</span><span class="defKey">Defines</span><span class="unresolvedKey" hidden>Unresolved</span>
    </div>
    <span id="count"></span>
    <div id="transform" role="group" aria-label="Graph zoom">
+    <select id="direction" aria-label="Graph layout" title="Graph layout">
+     <option value="auto">Auto layout</option>
+     <option value="horizontal">Horizontal</option>
+     <option value="vertical">Vertical</option>
+     <option value="radial">Radial</option>
+     <option value="free">Freeform</option>
+    </select>
+    <button id="arrange" aria-pressed="false" title="Move nodes and color connections">Arrange</button>
+    <span class="divider"></span>
     <button id="minus" data-icon="minus" aria-label="Zoom out" title="Zoom out (−)"></button>
     <button id="zoom" aria-label="Reset to 100%" title="Actual size (0)">100%</button>
     <button id="plus" data-icon="plus" aria-label="Zoom in" title="Zoom in (+)"></button>
@@ -108,6 +128,7 @@ let token,map,canSend=false,epoch=0,mode='map',selected=null,items=[]
 let stack=[],busy=false
 let pageEdges=[],detail=null
 /* interface.js */
+/* arrange.js */
 /* graph.js */
 /* host.js */
 function sendReviewed(message){

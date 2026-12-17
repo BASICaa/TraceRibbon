@@ -5,6 +5,10 @@ const graphView=(()=>{
  const ns='http://www.w3.org/2000/svg'
  let nodes=[],edges=[],layers=[],selectedNode,svg
  let width=0,height=0,scale=1,fitMode='auto',drag=null
+ const arranger=createArranger(scene,(refit,preview)=>{
+  if(refit)fitMode='fit'
+  layout(preview)
+ },()=>scale)
  const svgEl=(tag,attrs)=>{
   const e=document.createElementNS(ns,tag)
   for(const [key,value] of Object.entries(attrs))e.setAttribute(key,value)
@@ -12,6 +16,7 @@ const graphView=(()=>{
  }
  function clear(){
   observer.disconnect()
+  arranger.clear()
   mini.setAttribute('hidden','');mini.replaceChildren();windowBox=null
   for(const n of nodes){
    n.el.classList.remove('tile','active')
@@ -100,11 +105,14 @@ const graphView=(()=>{
   const branches=[...graph.querySelector('.connections').children]
   data.links.forEach((link,i)=>{
    const peer=tile(branches[i],!!link.peer)
+   peer.identity=link.peer?.id
    if(link.direction==='Called by')connect(peer,selectedNode,'calls')
    else connect(selectedNode,peer,link.peer?'calls':'unresolved')
   })
   for(let i=0;i<(data.children||[]).length;i++){
-   connect(selectedNode,tile(branches[i+data.links.length],true),'defines')
+   const child=tile(branches[i+data.links.length],true)
+   child.identity=data.children[i].id
+   connect(selectedNode,child,'defines')
   }
   for(const label of branches.slice(data.links.length+(data.children?.length||0)))label.classList.add('mapNotice')
  }
@@ -168,18 +176,22 @@ const graphView=(()=>{
    e.line=svgEl('path',{class:'wire '+e.kind,'marker-start':'url(#dot)',
     'marker-end':(e.kind==='calls'||e.kind==='web')?'url(#arrow)':'url(#dot)'})
    svg.append(e.line)
+   // A wider invisible stroke makes thin and dashed lines selectable.
+   e.hit=svgEl('path',{class:'wireHit'})
+   svg.append(e.hit)
   }
   scene.prepend(svg)
  }
- function layout(){
+ function layout(preview=false){
   if(!nodes.length)return
   const inspectWithPanel=selectedNode&&layers.length===3&&!$('studio').hidden
   const narrow=frame.clientWidth<(inspectWithPanel?812:580)
   const compactColumns=inspectWithPanel&&!narrow&&frame.clientWidth<1190
   frame.classList.toggle('compact',narrow&&!selectedNode)
-  const vertical=narrow&&!!selectedNode
+  const orientation=arranger.base()
+  const vertical=orientation==='vertical'||(orientation==='auto'&&narrow&&!!selectedNode)
   const compact=narrow&&!selectedNode
-  const gap=current?.op==='web'?116:compactColumns?54:vertical?50:compact?46:frame.clientWidth<900?78:120,space=vertical?22:compact?25:38
+  const gap=current?.op==='web'?116:compactColumns?54:vertical?50:compact?46:frame.clientWidth<900?78:120,space=vertical?(compact?38:26):compact?25:38
   const outside=edges.filter(e=>e.to.rank!==e.from.rank+1)
   const margin=outside.length?44:compact?10:22
   // Fit two neighbor columns and the editor in the remaining canvas, leaving arrow gutters.
@@ -227,12 +239,20 @@ const graphView=(()=>{
    for(const n of group){
     n.v=Math.max(start,n.v);start=n.v+n.across+space
     n.x=vertical?n.v:n.u;n.y=vertical?n.u:n.v
-    n.el.style.setProperty('--x',n.x+'px')
-    n.el.style.setProperty('--y',n.y+'px')
    }
   }
   depth+=margin-gap;breadth+=rail+22
   width=vertical?breadth:depth;height=vertical?depth:breadth
+  const custom=arranger.apply(nodes,selectedNode)
+  const route=custom?canvasRouter(nodes):null
+  if(custom){
+   width=Math.max(...nodes.map(n=>n.x+n.w))+32
+   height=Math.max(...nodes.map(n=>n.y+n.h))+32
+  }
+  for(const n of nodes){
+   n.el.style.setProperty('--x',n.x+'px')
+   n.el.style.setProperty('--y',n.y+'px')
+  }
   svg.setAttribute('width',width);svg.setAttribute('height',height)
   const point=(u,v)=>vertical?v+','+u:u+','+v
   // Give each connection its own port at both ends.
@@ -244,7 +264,9 @@ const graphView=(()=>{
    }
   }
   let lane=0
-  for(const {from:a,to:b,line,exit:y,entry:w} of edges){
+  for(const edge of edges){
+   const {from:a,to:b,line,exit:y,entry:w}=edge
+   if(route){line.setAttribute('d',route(edge));continue}
    const x=a.u+a.along,z=b.u
    let d='M'+point(x,y)
    if(a===b){
@@ -267,6 +289,7 @@ const graphView=(()=>{
    }
    line.setAttribute('d',d)
   }
+  for(const {hit,line} of edges)hit.setAttribute('d',line.getAttribute('d'))
   const taken=[]
   for(const {badge,line} of edges){
    if(!badge)continue
@@ -279,6 +302,7 @@ const graphView=(()=>{
     taken.push(p);badge.style.left=p.x+'px';badge.style.top=p.y+'px'
    }
   }
+  if(preview)return
   scene.style.width=width+'px';scene.style.height=height+'px'
   drawMini()
   if(fitMode)fit(fitMode)
@@ -377,7 +401,7 @@ const graphView=(()=>{
   step(Math.exp(-Math.max(-120,Math.min(120,e.deltaY))*.002),e.clientX-r.left,e.clientY-r.top)
  },{passive:false})
  frame.addEventListener('pointerdown',e=>{
-  if((mode!=='map'&&!traceMap)||e.pointerType==='touch'||e.button!==0||e.target.closest('.tile,button'))return
+  if((mode!=='map'&&!traceMap)||e.pointerType==='touch'||e.button!==0||e.target.closest('.tile,button,.wireHit'))return
   const rect=frame.getBoundingClientRect()
   if(e.clientX-rect.left>=frame.clientWidth||e.clientY-rect.top>=frame.clientHeight)return
   fitMode=null
@@ -390,7 +414,7 @@ const graphView=(()=>{
  })
  frame.addEventListener('lostpointercapture',()=>{drag=null;frame.classList.remove('dragging')})
  function highlight(element){
-  if(traceMap)return
+  if(traceMap||arranger.editing)return
   const tile=element?.closest('.tile')
   const n=nodes.find(x=>x.el===tile)
   for(const item of nodes)item.el.classList.remove('active')
@@ -414,6 +438,7 @@ const graphView=(()=>{
   if(data)neighborhood(data,graph)
   else overview(items,links)
   rank();wireLayer()
+  arranger.mount(nodes,edges,data,!!traceMap)
   const unresolved=edges.some(e=>e.kind==='unresolved')
   if(data){
    const notes=Array.from(graph.querySelectorAll('.mapNotice'),n=>n.textContent)

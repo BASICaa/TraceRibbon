@@ -1,0 +1,43 @@
+/* Keep personal marks separate from the selection, hover and trace colors. */
+#direction,#paintTarget{font:inherit;font-size:13px;color:var(--ink);background:var(--bar);border:1px solid var(--edge);border-radius:5px;height:30px;padding:0 6px}
+#direction{width:111px}
+#transform #arrange{padding:5px 10px}
+#arrange[aria-pressed=true]{color:var(--accent);background:var(--tint)}
+#arranger,.editActions,#swatches{display:flex;align-items:center;gap:4px}
+#arranger{flex-wrap:wrap;gap:8px 14px;padding:6px var(--inset);background:var(--bar);border-top:1px solid var(--line);font-size:13px}
+#arrangeHelp{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%;color:var(--muted)}
+#paintTarget{max-width:min(100%,230px)}
+.editActions{margin-left:auto}
+.editActions button:not(:last-child){font-size:19px;line-height:1}
+#swatches button{display:grid;place-items:center;width:30px;padding:0;border-radius:6px}
+#swatches button:before{content:'';border-radius:50%;width:17px;height:17px;background:var(--paint,linear-gradient(135deg,transparent 45%,var(--muted) 46% 54%,transparent 55%));box-shadow:0 0 0 1px var(--edge)}
+#swatches button[aria-pressed=true]{background:var(--hover);outline:1px solid var(--muted)}
+[data-paint=blue]{--paint:var(--file)}
+[data-paint=violet]{--paint:var(--keyword)}
+[data-paint=green]{--paint:var(--str)}
+[data-paint=amber]{--paint:var(--number)}
+[data-paint=red]{--paint:var(--danger)}
+.map .tile[data-paint]{background:linear-gradient(to right,var(--paint) 3px,transparent 3px),color-mix(in srgb,var(--paint) 12%,var(--card))}
+.wireHit{stroke:transparent;stroke-width:14;vector-effect:non-scaling-stroke;fill:none;pointer-events:none}
+#results.arranging .wireHit{pointer-events:stroke;cursor:pointer}
+#results.arranging .wire:has(+.wireHit:hover){stroke-width:5;opacity:1}
+.map .wire[data-paint]:not(.travel){stroke:var(--paint);stroke-width:2.8}
+#results.arranging .tile{cursor:grab;touch-action:none;user-select:none}
+#results.arranging .tile *{cursor:inherit}
+#results.arranging .picked{outline:2px solid var(--accent);outline-offset:3px;z-index:3}
+#results.arranging .picked:active{cursor:grabbing}
+#results.arranging .picked.blocked{outline-color:var(--danger)}
+#results.arranging .wire.chosen{stroke-width:4}
+#results.arranging:has(.chosen) .wire:not(.chosen){opacity:.42}
+#results.arranging .wire.active{stroke-width:2}
+.tracing #arrange,.tracing #arrange+.divider{display:none}
+@media(forced-colors:active){.map .wire[data-paint]:not(.travel){stroke:CanvasText}.wireHit{forced-color-adjust:none}}
+@media(max-width:520px){
+ #transform{width:100%;justify-content:space-between;flex-wrap:wrap}
+ #direction{width:91px;padding:0 2px;font-size:12px}
+ #transform #arrange{font-size:12px;padding:4px}
+ #transform .divider{display:none}
+ #arranger{gap:4px 8px}
+ #arrangeHelp{max-width:100%;font-size:12px}
+ #swatches{gap:1px}
+}

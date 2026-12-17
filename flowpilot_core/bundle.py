@@ -54,7 +54,7 @@ def stage_core(dest):
 def render_canvas(host_name, version, bridge):
     assets = BASE / "explorer"
     html = (assets / "canvas.html").read_text(encoding="utf-8")
-    for name in ("studio.css", "studio.js", "interface.css", "graph.css", "function.css", "walkthrough.css", "interface.js",
+    for name in ("studio.css", "studio.js", "interface.css", "graph.css", "arrange.css", "arrange.js", "function.css", "walkthrough.css", "interface.js",
                  "graph.js", "web.js", "function.js", "walkthrough.js", "navigation.js", "runs.js", "replay.js", "values.js", "changes.js", "share.js", "commands.js", "captions.js", "sync.js"):
         html = html.replace(f"/* {name} */", (assets / name).read_text(encoding="utf-8"))
     html = html.replace("/* host.js */", bridge)
