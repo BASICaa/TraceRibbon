@@ -9,6 +9,7 @@ import uuid
 from . import bundle
 from .commands import Installer, interpreter_check, run
 from .sessions import COMMANDS
+from .organization import RULES
 
 MARKET = "traceribbon-local"
 NAME = "traceribbon"
@@ -28,6 +29,20 @@ HELP = {
 
 
 def skill(command):
+    if command == "arrange":
+        return f"""---
+description: Propose a reversible layout from a reviewed TraceRibbon canvas request
+disable-model-invocation: true
+---
+
+{RULES}
+Use no tools. The input must be a reviewed JSON object with ticket, goal, cards and links.
+Each link is [source number, target number, relationship]. Return only a single JSON object
+with the exact ticket and fields direction, lanes and reason. No markdown or additional keys.
+If the request is missing, direct the user to Arrange → Suggest layout in the browser canvas.
+
+Request data: $ARGUMENTS
+"""
     if command == "graph":
         return f"""---
 description: Cite Python callers, dependencies, potential impact or Godot signals from a saved map
@@ -69,7 +84,7 @@ def build(dest):
     dest.mkdir(parents=True)
     bundle.stage_core(package)
     shutil.copyfile(bundle.BASE / "explorer/claude_server.py", package / "server.py")
-    for command in (*COMMANDS, "graph"):
+    for command in (*COMMANDS, "graph", "arrange"):
         folder = package / "skills" / command
         folder.mkdir(parents=True)
         (folder / "SKILL.md").write_text(skill(command), encoding="utf-8")

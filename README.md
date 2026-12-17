@@ -54,7 +54,7 @@ python -m pip install "mcp==1.28.1"
 .\traceribbon.cmd doctor
 ```
 
-Look for **TraceRibbon 0.8.7 enabled** and **Local Python launcher OK**. Keep the environment installed. Restart Codex Desktop, open a project and type this in a fresh chat.
+Look for **TraceRibbon 0.9.0 enabled** and **Local Python launcher OK**. Keep the environment installed. Restart Codex Desktop, open a project and type this in a fresh chat.
 
 ```text
 traceribbon open
@@ -90,6 +90,51 @@ Restart Claude Code in a single project folder. Use **/traceribbon:open** and co
 Claude sees limited metadata such as relative paths, symbol names and line references. The terminal adapter excludes source bodies, private notes, runtime values and session tokens. Use the browser or Codex canvas for interactive graph navigation, approving a run, presenting stops or writing an export. Godot support is static.
 
 Use `--host claude`, `--host codex` or `--host both` with `install`, `doctor`, `update` and `uninstall`. Omitting the flag keeps the Codex default. For both hosts, operations run in order. If the second fails, the first may already have succeeded. Check each with `doctor` and retry only the affected host.
+
+## Arrange the canvas
+
+In **Map**, use the layout selector beside the zoom controls. **Auto layout** adapts to the available space. Choose **Horizontal** or **Vertical** for a fixed direction, or **Radial** to put the open function or a highly connected node at the center.
+
+Choose **Arrange** to edit the current view. Drag a card or focus it and use the arrow keys. Hold Shift for larger steps. Moving a node switches to **Freeform**. Leave space between cards or the move snaps back.
+
+Select a line to change its color or width. Select a card to style that card, its connections or a single relationship from the dropdown. The slashed swatch clears a color. **Auto width** restores the original line weight.
+
+Choose **Add note** on one card or connection. Give it a short label, a longer note or both. For example, label the line from `checkout` to `fee` “After credit” and note why the order fell below the delivery threshold. Choose **Apply**, then **Done** to resume browsing. **Notes** lists all annotations in the current view, including labels that couldn't fit beside a line. To change or remove a note, select its card or line in **Arrange** and choose **Edit note**.
+
+Use the curved arrows to undo or redo edits. **Reset view** clears this view's layout edits, including notes, colors, line widths and path groups. Replay hides these edits so observed events stay visible.
+
+### Preview an AI layout
+
+Open **Map → Arrange → Suggest layout**. Choose a goal such as **Follow dependencies**, then **Review request**. The request covers the current map (2–48 cards, up to 256 connections). It includes a one-use ticket, the goal, card numbers, locks and links. Names can reveal file paths and are off by default. Source bodies, replay values and private notes stay out of the request.
+
+- **Codex** — Choose **Send to Codex**. After the reply, choose **Check layout** in Arrange.
+- **Claude Code** — In the standalone canvas choose **Continue to reply**. Copy the reviewed `/traceribbon:arrange` command into Claude Code. Paste its JSON reply back into the canvas and choose **Preview layout**.
+
+Inspect the proposed positions or choose **Actual size** for a closer look. **Discard** leaves the map alone. **Apply layout** moves unlocked cards locally. Use **Undo** to restore the previous layout or **Save to project** to persist it. Requests expire after 15 minutes. If the source or layout changed, start a new request.
+
+### Highlight a path
+
+Open **Paths** beside the map legend. Name a group, search for connections and tick the ones you want. Choose **Apply** to highlight them together. For example, group the calls from `orders.checkout` and `orders.estimate` to `parcel.fee` to compare how they calculate delivery.
+
+- **Only this group** fits the selected connections on screen and hides the rest. **Clear** restores the full map and its camera position. Opening a different map or replay clears the filter.
+- To start from the canvas, select a line or cards in **Arrange** before opening **Paths**. A single card selects its connections. Multiple cards select the lines between them.
+- Reopen **Paths** to switch groups, create another or **Edit** a group. You can rename it, change its connections or remove it. Groups use existing map relationships, including any unresolved links you select. A group does not prove execution order.
+
+After a refresh, missing connections appear as **unavailable**. An individual Python call site may need to be reselected if its line moves or its caller changes. Unresolved web links are tied to the indexed revision. Applying an edit drops unavailable links.
+
+Shift-click more cards, or turn on **Multi-select** and tap the cards you want. Drag a selected card to move the group. **Snap** uses a 20-pixel grid. **Align / gaps** aligns two or more cards or evens out the gaps between three or more. **Lock** keeps selected cards in place. Unlock them before moving the group.
+
+**Arrange → Save to project** stores this view's layout, styles, notes, path groups, locks and grid setting in `.flowpilot/layouts.json`. Anyone with that file can read the notes and group names. Open the same view in another canvas session to restore it. If another session saved first, refresh to load its version. A refresh after a conflict replaces your unsaved changes for that view. Without an explicit save, edits stay in the current canvas and local browser storage when available. Shared tours and recorded evidence exclude these preferences.
+
+### Save and share a map view
+
+Open **Views** beside the legend. Enter a name and choose **Save view**. Save up to 12 arrangements of the current map. Each remembers its layout, colors, notes, path groups, active filter and camera. Try saving a full overview and a second view with **Only this group** turned on.
+
+Choose a name to open its saved arrangement. Switching uses the graph already on screen. **Manage** lets you rename, replace or delete a view. Arrange's undo button can reverse a switch or edit. **Reset view** clears the working layout and keeps your named copies. If the graph changes, review the new map before replacing an incompatible view.
+
+Views stay in browser storage when available. **Arrange → Save to project** includes all named copies for this map in the layout file, including their private notes. The project layout file has a 256 KiB limit.
+
+To share a picture, open the desired view and choose **Views → Review export**. The static SVG covers the entire displayed graph, including cards outside the viewport. Use **Only this group** first to exclude other connections. Card names and short annotation labels are optional. Check the preview and **Review all exported text** before choosing **Download SVG**. File paths and private wording can appear in the text you enable. Source bodies, long notes, saved view names and recorded values stay out of the picture. The SVG opens offline.
 
 ## Keep a map current
 

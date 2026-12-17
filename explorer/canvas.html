@@ -5,6 +5,7 @@
 <style>
 /* interface.css */
 /* graph.css */
+/* arrange.css */
 /* function.css */
 /* walkthrough.css */
 /* studio.css */
@@ -64,12 +65,68 @@
    </div>
   </div>
   <div id="pages" class="row"></div>
+  <div id="pathFocus" hidden>
+   <strong id="pathName" dir="auto"></strong>
+   <span id="pathSummary" role="status"></span>
+   <button id="pathOnly" aria-pressed="false">Only this group</button>
+   <button id="clearPath">Clear</button>
+  </div>
+  <div id="arranger" hidden>
+   <div class="arrangeTools">
+    <button id="suggestLayout" aria-haspopup="dialog">Suggest layout</button>
+    <button id="multiLayout" aria-pressed="false" title="Add or remove cards from selection (Shift + click)">Multi-select</button>
+    <button id="snapLayout" aria-pressed="false" title="Snap the dragged card to a 20 pixel grid">Snap</button>
+    <button id="lockLayout" disabled>Lock</button>
+    <select id="alignLayout" aria-label="Align or distribute selected nodes" disabled>
+     <option value="">Align / gaps</option>
+     <optgroup label="Align">
+      <option value="left">Left edges</option><option value="center">Horizontal centers</option><option value="right">Right edges</option>
+      <option value="top">Top edges</option><option value="middle">Vertical centers</option><option value="bottom">Bottom edges</option>
+     </optgroup>
+     <optgroup label="Equal gaps"><option value="across">Across</option><option value="down">Down</option></optgroup>
+    </select>
+    <div class="editActions">
+     <button id="undoLayout" title="Undo layout edit" aria-label="Undo layout edit">↶</button>
+     <button id="redoLayout" title="Redo layout edit" aria-label="Redo layout edit">↷</button>
+     <button id="resetLayout" title="Clear positions, locks, styles, notes and path groups in this view">Reset view</button>
+    </div>
+    <button id="saveLayout" class="primary">Save to project</button>
+   </div>
+   <div class="arrangeTools">
+    <span id="arrangeHelp" role="status"></span>
+    <select id="paintTarget" aria-label="Style target" hidden></select>
+    <button id="annotate" aria-haspopup="dialog" hidden>Add note</button>
+    <select id="lineWeight" aria-label="Line weight" hidden>
+     <option value="mixed" disabled>Mixed widths</option>
+     <option value="">Auto width</option>
+     <option value="fine">Fine</option>
+     <option value="medium">Medium</option>
+     <option value="bold">Bold</option>
+    </select>
+    <div id="swatches" role="group" aria-label="Colors" hidden></div>
+    <span id="layoutStatus" role="status"></span>
+   </div>
+  </div>
   <div class="instruments">
    <div id="legend" aria-label="Static relationships">
     <span class="callKey">Calls</span><span class="defKey">Defines</span><span class="unresolvedKey" hidden>Unresolved</span>
    </div>
+   <div id="mapTools">
+    <button id="mapViews" aria-haspopup="dialog" hidden>Views</button>
+    <button id="pathGroups" aria-haspopup="dialog" hidden>Paths</button>
+    <button id="mapNotes" aria-haspopup="dialog" hidden></button>
+   </div>
    <span id="count"></span>
    <div id="transform" role="group" aria-label="Graph zoom">
+    <select id="direction" aria-label="Graph layout" title="Graph layout">
+     <option value="auto">Auto layout</option>
+     <option value="horizontal">Horizontal</option>
+     <option value="vertical">Vertical</option>
+     <option value="radial">Radial</option>
+     <option value="free">Freeform</option>
+    </select>
+    <button id="arrange" aria-pressed="false" title="Move, style and annotate nodes and connections">Arrange</button>
+    <span class="divider"></span>
     <button id="minus" data-icon="minus" aria-label="Zoom out" title="Zoom out (−)"></button>
     <button id="zoom" aria-label="Reset to 100%" title="Actual size (0)">100%</button>
     <button id="plus" data-icon="plus" aria-label="Zoom in" title="Zoom in (+)"></button>
@@ -108,6 +165,10 @@ let token,map,canSend=false,epoch=0,mode='map',selected=null,items=[]
 let stack=[],busy=false
 let pageEdges=[],detail=null
 /* interface.js */
+/* path-groups.js */
+/* views.js */
+/* organize.js */
+/* arrange.js */
 /* graph.js */
 /* host.js */
 function sendReviewed(message){
@@ -371,6 +432,9 @@ async function submit(fn){
    godot_changed:'Reload Godot to review fresh evidence.',web_changed:'Web files changed. Reload web to review fresh evidence.',dotnet_changed:'Reload .NET to review fresh evidence.',
    source_changed:'Source changed. Refresh and reselect.',denied:'The host declined the request. Nothing was retried.',
    timeout:'No reply. Check the conversation before trying again.',invalid_feature:'Use a unique feature name.',
+   invalid_arrangement:'Check the reply. Include this request’s ticket and use each card number exactly once.',
+   layout_changed:'The layout changed. Discard this request and start again.',
+   layout_space:'This arrangement does not fit around the locked cards. Discard it and try a smaller map.',
    scope_too_large:'Select fewer items for this message.',invalid_question:'Enter a question.'})[e.message]
   if(dialog.open)$('feedback').textContent=text||'Action blocked. Check the scope and refresh.'
   else fail(e)

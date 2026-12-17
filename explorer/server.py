@@ -12,7 +12,7 @@ from mcp.server.stdio import stdio_server
 BASE = Path(__file__).resolve().parent
 sys.path.insert(0, str(BASE))
 from flowpilot_core.sessions import COMMANDS, TARGET_LIMIT, WorkspaceSessions
-from flowpilot_core import evidence
+from flowpilot_core import evidence, organization
 from flowpilot_core.store import MapError
 
 binding = json.loads((BASE / "binding.json").read_text(encoding="utf-8"))
@@ -22,6 +22,7 @@ server = Server("flowpilot-explorer")
 URI = "ui://flowpilot-explorer/map.html"
 MIME = "text/html;profile=mcp-app"
 proposal_messages = {
+    "propose_arrangement": "Layout staged. Choose Check layout in Arrange to review it. No changes applied.",
     "propose_node_descriptions": "Suggestions ready. Choose Check descriptions in the canvas.",
     "propose_function_summary": "Suggestion available. Choose Check explanation in the same Function Canvas.",
     "propose_walkthrough": "Draft staged. Choose Check draft in the same map to review it.",
@@ -64,6 +65,9 @@ async def tools():
                               for key, limit in [("title", 100), ("claim", 600), ("why", 240)]}}}
     return [
         types.Tool(name="graph_query", description=evidence.DESCRIPTION, inputSchema=evidence.SCHEMA),
+        types.Tool(name="propose_arrangement",
+                   description="Stage numbered lanes for an approved TraceRibbon layout ticket. Never applies edits.",
+                   inputSchema=organization.SCHEMA),
         types.Tool(name="propose_node_descriptions",
                    description="Return one concise suggestion per node in an approved TraceRibbon preview, in order.",
                    inputSchema={"type": "object", "required": ["ticket", "descriptions"], "additionalProperties": False,

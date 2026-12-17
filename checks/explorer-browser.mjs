@@ -81,6 +81,7 @@ async function start(){
  return {open,html}
 }
 async function app(w,send=true){
+ const operations=[]
  const recordVideo=replay&&process.env.FP_CAPTURE?{dir:tmp,size:{width:w,height:900}}:undefined
  const p=await browser.newPage({viewport:{width:w,height:900},reducedMotion:'reduce',recordVideo})
  p.setDefaultTimeout(5000)
@@ -88,6 +89,7 @@ async function app(w,send=true){
  p.on('request',req=>errors.push('unexpected network'))
  await p.exposeFunction('bridge',async m=>{
    if(m.method==='tools/call'){
+    operations.push(m.params.arguments.operation)
     const result=await server.rpc(m.method,m.params)
     assert.doesNotMatch(JSON.stringify(result.content),/subtotal|PRIVATE|def fee/)
     if(resources)assert.doesNotMatch(JSON.stringify(result),/PRIVATE|onclick=|<svg|onload=/)
@@ -112,7 +114,7 @@ async function app(w,send=true){
  if(openPending())await $('#dialog[open]').waitFor()
  else await $('#results .node').first().waitFor()
  function openPending(){return data.open._meta.explorer.confirm}
- return {p,f,$}
+ return {p,f,$,operations}
 }
 let data
 try{
@@ -130,6 +132,12 @@ try{
  }else if(commands){
   const {testCommands}=await import('./commands-browser.mjs')
   await testCommands(app,server,data,root,messages)
+ }else if(process.argv[3]==='--layout'){
+  const {testLayout}=await import('./layout-browser.mjs')
+  await testLayout(app,messages,async()=>{
+   await server.stop()
+   data=await start()
+  },root,args=>server.rpc('tools/call',{name:'propose_arrangement',arguments:args}))
  }else if(studio){
   const {testStudio}=await import('./studio-browser.mjs')
   await testStudio(app,root,messages)

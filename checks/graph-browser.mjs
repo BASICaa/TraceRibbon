@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {join} from 'node:path'
 
-async function geometry($,expected,fit=true){
+export async function geometry($,expected,fit=true){
  const measured=await $('#viewport').evaluate(view=>{
   const cards=[...view.querySelectorAll('.tile')].map(e=>e.getBoundingClientRect())
   const box=view.getBoundingClientRect()

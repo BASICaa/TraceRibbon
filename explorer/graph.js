@@ -4,7 +4,19 @@ const graphView=(()=>{
  const frame=$('viewport'),plane=$('plane'),scene=$('results')
  const ns='http://www.w3.org/2000/svg'
  let nodes=[],edges=[],layers=[],selectedNode,svg
- let width=0,height=0,scale=1,fitMode='auto',drag=null
+ let width=0,height=0,scale=1,fitMode='auto',drag=null,priorCamera=null
+ const arranger=createArranger(scene,(refit,preview)=>{
+  if(refit)fitMode='fit'
+  layout(preview)
+ },()=>scale,isolated=>{
+  if(isolated){
+   priorCamera=capture()
+   fit()
+  }else if(priorCamera){
+   restore(priorCamera)
+   priorCamera=null
+  }
+ },{capture,restore})
  const svgEl=(tag,attrs)=>{
   const e=document.createElementNS(ns,tag)
   for(const [key,value] of Object.entries(attrs))e.setAttribute(key,value)
@@ -12,6 +24,7 @@ const graphView=(()=>{
  }
  function clear(){
   observer.disconnect()
+  arranger.clear()
   mini.setAttribute('hidden','');mini.replaceChildren();windowBox=null
   for(const n of nodes){
    n.el.classList.remove('tile','active')
@@ -35,6 +48,16 @@ const graphView=(()=>{
  function connect(from,to,kind,link){
   if(!from||!to)return
   const edge={from,to,kind}
+  // Individual call sites and unresolved web nodes can change ordinal when
+  // a neighboring reference disappears. Group those by evidence instead.
+  if(link?.direction){
+   edge.site=[link.direction,link.peer?.id,link.path,link.line,link.column,link.expression,link.caller_hash]
+   edge.location=link.path+' · L'+link.line+' · col '+(link.column+1)
+  }else if(link?.sites&&kind==='unresolved'){
+   const site=link.sites[0]
+   edge.site=[link.source,link.target,current?.args?.revision,site.path,site.line,site.verb,site.detail,site.code]
+   edge.location=site.path+' · L'+site.line+' · unresolved'
+  }
   if(link?.sites){
    const badge=button(link.label,()=>webEvidence(link),'bundle webLink')
    badge.setAttribute('aria-label','Inspect '+link.label+' · '+webName(link.source)+' → '+webName(link.target))
@@ -100,11 +123,14 @@ const graphView=(()=>{
   const branches=[...graph.querySelector('.connections').children]
   data.links.forEach((link,i)=>{
    const peer=tile(branches[i],!!link.peer)
-   if(link.direction==='Called by')connect(peer,selectedNode,'calls')
-   else connect(selectedNode,peer,link.peer?'calls':'unresolved')
+   peer.identity=link.peer?.id
+   if(link.direction==='Called by')connect(peer,selectedNode,'calls',link)
+   else connect(selectedNode,peer,link.peer?'calls':'unresolved',link)
   })
   for(let i=0;i<(data.children||[]).length;i++){
-   connect(selectedNode,tile(branches[i+data.links.length],true),'defines')
+   const child=tile(branches[i+data.links.length],true)
+   child.identity=data.children[i].id
+   connect(selectedNode,child,'defines')
   }
   for(const label of branches.slice(data.links.length+(data.children?.length||0)))label.classList.add('mapNotice')
  }
@@ -168,20 +194,25 @@ const graphView=(()=>{
    e.line=svgEl('path',{class:'wire '+e.kind,'marker-start':'url(#dot)',
     'marker-end':(e.kind==='calls'||e.kind==='web')?'url(#arrow)':'url(#dot)'})
    svg.append(e.line)
+   // A wider invisible stroke makes thin and dashed lines selectable.
+   e.hit=svgEl('path',{class:'wireHit'})
+   svg.append(e.hit)
   }
   scene.prepend(svg)
  }
- function layout(){
+ function layout(preview=false){
   if(!nodes.length)return
   const inspectWithPanel=selectedNode&&layers.length===3&&!$('studio').hidden
   const narrow=frame.clientWidth<(inspectWithPanel?812:580)
   const compactColumns=inspectWithPanel&&!narrow&&frame.clientWidth<1190
   frame.classList.toggle('compact',narrow&&!selectedNode)
-  const vertical=narrow&&!!selectedNode
+  const orientation=arranger.base()
+  const vertical=orientation==='vertical'||(orientation==='auto'&&narrow&&!!selectedNode)
   const compact=narrow&&!selectedNode
-  const gap=current?.op==='web'?116:compactColumns?54:vertical?50:compact?46:frame.clientWidth<900?78:120,space=vertical?22:compact?25:38
+  const gap=current?.op==='web'?116:compactColumns?54:vertical?50:compact?46:frame.clientWidth<900?78:120,space=vertical?(compact?38:26):compact?25:38
   const outside=edges.filter(e=>e.to.rank!==e.from.rank+1)
-  const margin=outside.length?44:compact?10:22
+  // Even the first compact card must be inside the saved-layout bounds.
+  const margin=outside.length?44:compact?12:22
   // Fit two neighbor columns and the editor in the remaining canvas, leaving arrow gutters.
   const available=frame.clientWidth-2*(margin+gap)
   const editorWidth=Math.min(468,Math.max(350,Math.round(available*.5)))
@@ -205,6 +236,7 @@ const graphView=(()=>{
    breadth=Math.max(breadth,group.size)
   }
   const rail=outside.length?42+Math.min(outside.length,10)*9:22
+  const annotated=edges.some(e=>e.tag)
   for(const group of layers){
    const extent=Math.max(...group.map(n=>n.along))
    let across=rail+(breadth-group.size)/2
@@ -213,6 +245,7 @@ const graphView=(()=>{
     across+=n.across+space
    }
    depth+=extent+gap
+   if(!compact&&!compactColumns&&group.some(n=>n.out.some(e=>e.tag)))depth+=vertical?40:64
   }
   // Center smaller columns on their neighbors while retaining the minimum gap.
   for(const group of layers){
@@ -227,12 +260,20 @@ const graphView=(()=>{
    for(const n of group){
     n.v=Math.max(start,n.v);start=n.v+n.across+space
     n.x=vertical?n.v:n.u;n.y=vertical?n.u:n.v
-    n.el.style.setProperty('--x',n.x+'px')
-    n.el.style.setProperty('--y',n.y+'px')
    }
   }
   depth+=margin-gap;breadth+=rail+22
   width=vertical?breadth:depth;height=vertical?depth:breadth
+  const custom=arranger.apply(nodes,selectedNode)
+  const route=custom?canvasRouter(nodes):null
+  if(custom){
+   width=Math.max(...nodes.map(n=>n.x+n.w))+32
+   height=Math.max(...nodes.map(n=>n.y+n.h))+32
+  }
+  for(const n of nodes){
+   n.el.style.setProperty('--x',n.x+'px')
+   n.el.style.setProperty('--y',n.y+'px')
+  }
   svg.setAttribute('width',width);svg.setAttribute('height',height)
   const point=(u,v)=>vertical?v+','+u:u+','+v
   // Give each connection its own port at both ends.
@@ -244,7 +285,9 @@ const graphView=(()=>{
    }
   }
   let lane=0
-  for(const {from:a,to:b,line,exit:y,entry:w} of edges){
+  for(const edge of edges){
+   const {from:a,to:b,line,exit:y,entry:w}=edge
+   if(route){line.setAttribute('d',route(edge));continue}
    const x=a.u+a.along,z=b.u
    let d='M'+point(x,y)
    if(a===b){
@@ -267,6 +310,7 @@ const graphView=(()=>{
    }
    line.setAttribute('d',d)
   }
+  for(const {hit,line} of edges)hit.setAttribute('d',line.getAttribute('d'))
   const taken=[]
   for(const {badge,line} of edges){
    if(!badge)continue
@@ -276,9 +320,38 @@ const graphView=(()=>{
     && taken.every(t=>Math.abs(t.x-x)>pad*2+2||Math.abs(t.y-y)>32))
    badge.hidden=!p
    if(p){
-    taken.push(p);badge.style.left=p.x+'px';badge.style.top=p.y+'px'
+    taken.push({x:p.x,y:p.y,pad});badge.style.left=p.x+'px';badge.style.top=p.y+'px'
    }
   }
+  // Evidence badges have first choice. If a route is too tight the full
+  // annotation remains available in Notes, without covering an endpoint.
+  const strokes=[]
+  if(annotated&&!preview)for(const {line} of edges){
+   const span=line.getTotalLength(),steps=Math.min(128,Math.ceil(span/8))
+   for(let i=1;i<steps;i++)strokes.push(line.getPointAtLength(span*i/steps))
+  }
+  for(const {tag,line} of edges){
+   if(!tag)continue
+   tag.hidden=true
+   if(preview)continue
+   const span=line.getTotalLength()
+   placement:for(const pad of [52,34]){
+    for(const ratio of [.5,.36,.64,.22,.78]){
+     const {x:cx,y:cy}=line.getPointAtLength(span*ratio)
+     for(const [x,y] of [[cx,cy-21],[cx,cy+21],[cx+pad+5,cy],[cx-pad-5,cy],[cx,cy-37],[cx,cy+37]]){
+      if(x<pad||x>width-pad||y<14||y>height-14)continue
+      if(nodes.some(n=>x>n.x-pad&&x<n.x+n.w+pad&&y>n.y-16&&y<n.y+n.h+16))continue
+      if(taken.some(t=>Math.abs(t.x-x)<pad+t.pad&&Math.abs(t.y-y)<31))continue
+      if(strokes.some(t=>Math.abs(t.x-x)<pad&&Math.abs(t.y-y)<16))continue
+      taken.push({x,y,pad})
+      tag.style.left=x+'px';tag.style.top=y+'px';tag.style.maxWidth=(2*pad-8)+'px'
+      tag.hidden=false
+      break placement
+     }
+    }
+   }
+  }
+  if(preview)return
   scene.style.width=width+'px';scene.style.height=height+'px'
   drawMini()
   if(fitMode)fit(fitMode)
@@ -289,9 +362,16 @@ const graphView=(()=>{
  function drawMini(){
   mini.setAttribute('viewBox','0 0 '+width+' '+height)
   mini.replaceChildren()
-  for(const e of edges)mini.append(svgEl('path',{d:e.line.getAttribute('d')}))
-  for(const n of nodes)mini.append(svgEl('rect',{x:n.x,y:n.y,width:n.w,height:n.h,rx:9,
-   class:n===selectedNode||n.el.classList.contains('anchor')?'marked':'place'}))
+  for(const e of edges){
+   e.mini=svgEl('path',{d:e.line.getAttribute('d')})
+   mini.append(e.mini)
+  }
+  for(const n of nodes){
+   n.mini=svgEl('rect',{x:n.x,y:n.y,width:n.w,height:n.h,rx:9,
+    class:n===selectedNode||n.el.classList.contains('anchor')?'marked':'place'})
+   mini.append(n.mini)
+  }
+  arranger.refreshPaths()
   windowBox=svgEl('rect',{class:'window'})
   mini.append(windowBox)
  }
@@ -333,6 +413,8 @@ const graphView=(()=>{
   scene.style.left=Math.max(0,(frame.clientWidth-w)/2)+'px'
   scene.style.top=Math.max(0,(frame.clientHeight-h)/2)+'px'
   scene.style.transform='scale('+scale+')'
+  frame.style.setProperty('--pitch',scale*20+'px')
+  frame.style.setProperty('--origin',(scene.offsetLeft-scale*10)+'px '+(scene.offsetTop-scale*10)+'px')
   $('zoom').textContent=Math.round(scale*100)+'%'
   $('minus').disabled=scale<=.2
   $('plus').disabled=scale>=2.5
@@ -341,6 +423,17 @@ const graphView=(()=>{
  function fit(type='fit'){
   if(!nodes.length)return
   fitMode=type
+  if(priorCamera){
+   // Fit the isolated connections without changing the saved card positions.
+   const boxes=nodes.filter(n=>n.el.classList.contains('onPath')).map(n=>({x:n.x,y:n.y,width:n.w,height:n.h}))
+   for(const e of edges)if(e.line.classList.contains('onPath'))boxes.push(e.line.getBBox())
+   const left=Math.min(...boxes.map(b=>b.x)),right=Math.max(...boxes.map(b=>b.x+b.width))
+   const top=Math.min(...boxes.map(b=>b.y)),bottom=Math.max(...boxes.map(b=>b.y+b.height))
+   resize(Math.min(1,frame.clientWidth/(right-left+32),frame.clientHeight/(bottom-top+32)))
+   frame.scrollLeft=scene.offsetLeft+(left+right)*scale/2-frame.clientWidth/2
+   frame.scrollTop=scene.offsetTop+(top+bottom)*scale/2-frame.clientHeight/2
+   return
+  }
   const full=Math.min(frame.clientWidth/width,frame.clientHeight/height)
   const min=type==='auto'?(traceMap ? .91 : selectedNode ? .84 : .64):0
   resize(Math.max(min,Math.min(1,full)))
@@ -377,7 +470,7 @@ const graphView=(()=>{
   step(Math.exp(-Math.max(-120,Math.min(120,e.deltaY))*.002),e.clientX-r.left,e.clientY-r.top)
  },{passive:false})
  frame.addEventListener('pointerdown',e=>{
-  if((mode!=='map'&&!traceMap)||e.pointerType==='touch'||e.button!==0||e.target.closest('.tile,button'))return
+  if((mode!=='map'&&!traceMap)||e.pointerType==='touch'||e.button!==0||e.target.closest('.tile,button,.wireHit'))return
   const rect=frame.getBoundingClientRect()
   if(e.clientX-rect.left>=frame.clientWidth||e.clientY-rect.top>=frame.clientHeight)return
   fitMode=null
@@ -390,7 +483,7 @@ const graphView=(()=>{
  })
  frame.addEventListener('lostpointercapture',()=>{drag=null;frame.classList.remove('dragging')})
  function highlight(element){
-  if(traceMap)return
+  if(traceMap||arranger.editing)return
   const tile=element?.closest('.tile')
   const n=nodes.find(x=>x.el===tile)
   for(const item of nodes)item.el.classList.remove('active')
@@ -414,6 +507,7 @@ const graphView=(()=>{
   if(data)neighborhood(data,graph)
   else overview(items,links)
   rank();wireLayer()
+  arranger.mount(nodes,edges,data,!!traceMap)
   const unresolved=edges.some(e=>e.kind==='unresolved')
   if(data){
    const notes=Array.from(graph.querySelectorAll('.mapNotice'),n=>n.textContent)
@@ -425,7 +519,8 @@ const graphView=(()=>{
   observer.observe(frame,{box:'border-box'})
   for(const n of nodes)observer.observe(n.el)
  }
- function capture(){
+ function capture(currentGroup=false){
+  if(priorCamera&&!currentGroup)return priorCamera
   return nodes.length?{scale,fitMode,left:frame.scrollLeft,top:frame.scrollTop}:null
  }
  function restore(state){

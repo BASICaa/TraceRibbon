@@ -13,7 +13,7 @@ BASE = Path(__file__).resolve().parents[1]
 # Preserve the installed plugin identity so upgrades reuse the same registration.
 NAME = "flowpilot-explorer"
 VERSION = "0.8.0"
-COMMAND_VERSION = "0.8.7"
+COMMAND_VERSION = "0.9.0"
 
 
 def stage_runtime(dest, *, host_name, version, bridge):
@@ -28,7 +28,7 @@ def stage_core(dest):
     """Create a new host package with only the Python engine and parser dependencies."""
     dest.mkdir(mode=0o700)
     (dest / "flowpilot_core").mkdir()
-    for name in ("__init__", "analysis", "project", "store", "explorer", "sessions", "sync", "evidence", "walkthrough", "portable", "navigation", "web", "godot", "dotnet", "vue", "resources", "function_view", "runs", "values", "trace_worker", "changes"):
+    for name in ("__init__", "analysis", "project", "store", "layouts", "organization", "explorer", "sessions", "sync", "evidence", "walkthrough", "portable", "navigation", "web", "godot", "dotnet", "vue", "resources", "function_view", "runs", "values", "trace_worker", "changes"):
         shutil.copyfile(BASE / "flowpilot_core" / (name + ".py"), dest / "flowpilot_core" / (name + ".py"))
     # Optional local wheels, with the same interpreter and architecture as the builder.
     parsers = BASE / ".venv/web"
@@ -54,8 +54,8 @@ def stage_core(dest):
 def render_canvas(host_name, version, bridge):
     assets = BASE / "explorer"
     html = (assets / "canvas.html").read_text(encoding="utf-8")
-    for name in ("studio.css", "studio.js", "interface.css", "graph.css", "function.css", "walkthrough.css", "interface.js",
-                 "graph.js", "web.js", "function.js", "walkthrough.js", "navigation.js", "runs.js", "replay.js", "values.js", "changes.js", "share.js", "commands.js", "captions.js", "sync.js"):
+    for name in ("studio.css", "studio.js", "interface.css", "graph.css", "arrange.css", "arrange.js", "function.css", "walkthrough.css", "interface.js",
+                 "graph.js", "path-groups.js", "views.js", "organize.js", "web.js", "function.js", "walkthrough.js", "navigation.js", "runs.js", "replay.js", "values.js", "changes.js", "share.js", "commands.js", "captions.js", "sync.js"):
         html = html.replace(f"/* {name} */", (assets / name).read_text(encoding="utf-8"))
     html = html.replace("/* host.js */", bridge)
     return html.replace("__HOST_NAME__", host_name).replace("__EXPLORER_VERSION__", version)

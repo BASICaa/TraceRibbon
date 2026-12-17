@@ -23,6 +23,10 @@ class ClaudeWorkspaceTests(unittest.IsolatedAsyncioTestCase):
             (folder / "Player.gd").write_text("func walk():\n    pass\n")
             manifest = json.loads((package / ".claude-plugin/plugin.json").read_text())
             mcp = manifest["mcpServers"]["traceribbon"]
+            organize = (package / "skills/arrange/SKILL.md").read_text(encoding="utf-8")
+            for term in ("disable-model-invocation: true", "Use no tools", "ticket", "lanes", "$ARGUMENTS"):
+                self.assertIn(term, organize)
+            self.assertNotIn(TOOL, organize)
             for command in COMMANDS:
                 skill = (package / "skills" / command / "SKILL.md").read_text()
                 self.assertIn(TOOL, skill)
