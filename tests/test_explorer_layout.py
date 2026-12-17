@@ -1,0 +1,81 @@
+"""Cross-session layout writes stay separate from the source map."""
+import os
+from pathlib import Path
+import tempfile
+import unittest
+
+from flowpilot_core.explorer import Explorer
+from flowpilot_core.project import Project
+from flowpilot_core.store import MapError
+
+SCOPE = 'abc-123'
+NODE = 'nabc-123_0'
+VIEW = dict(mode='free', base='vertical', snap=True, places={NODE: [80, 120]},
+            colors={NODE: 'blue', 'eabc-12': 'red'}, locks=[NODE])
+
+
+class LayoutTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        self.a = self.open('Shop')
+        self.file = self.root / 'Shop/.flowpilot/layouts.json'
+
+    def open(self, name):
+        folder = self.root / name
+        if not folder.exists():
+            folder.mkdir()
+            (folder / 'sample.py').write_text('def example(): return 10\n')
+        doc, _ = Project(folder).refresh()
+        app = Explorer(folder, doc['project_id'])
+        app.refresh()
+        self.addCleanup(app.runs.close)
+        return app
+
+    def save(self, app, revision=None, layout=VIEW, scope=SCOPE):
+        return app.action('save_layout', app.version, dict(scope=scope, revision=revision, layout=layout))
+
+    def test_conflict_and_reopen(self):
+        b = self.open('Shop')
+        self.assertFalse(self.file.exists())
+        source = self.a.project.store.primary.read_bytes()
+        first = self.save(self.a)
+        self.assertEqual(source, self.a.project.store.primary.read_bytes())
+        self.assertEqual(self.open('Shop').summary()['layouts'][SCOPE], first)
+        with self.assertRaisesRegex(MapError, 'layout_conflict'):
+            self.save(b)
+        other = self.save(b, scope='second-123')
+        new = self.save(b, first['revision'], dict(VIEW, snap=False))
+        with self.assertRaisesRegex(MapError, 'layout_conflict'):
+            self.save(self.a, first['revision'])
+        (self.root / 'Shop/sample.py').write_text('def example(): return 12\n')
+        self.assertEqual(self.a.refresh()['layouts'], {SCOPE: new, 'second-123': other})
+        self.assertNotIn('sample.py', self.file.read_text())
+
+    def test_invalid_layout_refused(self):
+        for fields in [dict(colors={NODE: 'url(file)'}), dict(places={NODE: [True, 1]}),
+                       dict(places={NODE: [float('nan'), 60]}), dict(locks=['missing']),
+                       dict(places={NODE: [1, 200000]}), dict(text='PRIVATE'), dict(snap=1)]:
+            with self.subTest(fields=fields), self.assertRaisesRegex(MapError, 'invalid_layout'):
+                self.save(self.a, layout=dict(VIEW, **fields))
+        with self.assertRaisesRegex(MapError, 'invalid_layout'):
+            self.save(self.a, scope='../project.json')
+        self.assertFalse(self.file.exists())
+
+    def test_foreign_damaged_and_linked_data(self):
+        self.save(self.open('Elsewhere'))
+        foreign = self.root / 'Elsewhere/.flowpilot/layouts.json'
+        self.assertEqual(self.a.summary()['layouts'], {})
+        os.link(foreign, self.file)
+        self.assertIsNone(self.a.summary()['layouts'])
+        with self.assertRaisesRegex(MapError, 'unsafe_file'):
+            self.save(self.a)
+        self.file.unlink()
+        for content in [foreign.read_bytes(), b'not JSON']:
+            self.file.write_bytes(content)
+            self.assertIsNone(self.a.refresh()['layouts'])
+            self.assertTrue(self.a.search()['items'])
+            with self.assertRaises(MapError):
+                self.save(self.a)
+            self.assertEqual(self.file.read_bytes(), content)

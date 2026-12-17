@@ -28,7 +28,7 @@ def stage_core(dest):
     """Create a new host package with only the Python engine and parser dependencies."""
     dest.mkdir(mode=0o700)
     (dest / "flowpilot_core").mkdir()
-    for name in ("__init__", "analysis", "project", "store", "explorer", "sessions", "sync", "evidence", "walkthrough", "portable", "navigation", "web", "godot", "dotnet", "vue", "resources", "function_view", "runs", "values", "trace_worker", "changes"):
+    for name in ("__init__", "analysis", "project", "store", "layouts", "explorer", "sessions", "sync", "evidence", "walkthrough", "portable", "navigation", "web", "godot", "dotnet", "vue", "resources", "function_view", "runs", "values", "trace_worker", "changes"):
         shutil.copyfile(BASE / "flowpilot_core" / (name + ".py"), dest / "flowpilot_core" / (name + ".py"))
     # Optional local wheels, with the same interpreter and architecture as the builder.
     parsers = BASE / ".venv/web"

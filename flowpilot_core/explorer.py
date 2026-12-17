@@ -8,6 +8,7 @@ import tokenize
 
 from .project import Project, _sources, _symbols
 from .store import MapError
+from .layouts import read_layouts, save_layout
 from .walkthrough import Walkthroughs
 from .portable import Sharing
 from .navigation import Navigation
@@ -64,7 +65,11 @@ class Explorer(Walkthroughs, Sharing, Navigation, Changes, FunctionView, Web):
         return self.summary() | dict(parsed=changes["parsed"])
 
     def summary(self):
-        return dict(version=self.version, comparing=self.baseline is not None, pins=self.pins, routes=self.routes(),
+        try:
+            layouts = read_layouts(self.project.store, self.expected)
+        except (MapError, OSError):
+            layouts = None
+        return dict(version=self.version, layouts=layouts, comparing=self.baseline is not None, pins=self.pins, routes=self.routes(),
                     features=[dict(name=w["text"], status=w["status"]) for w in self.groups], project=self.project.store.root.name,
                     files=len(self.index["files"]), definitions=len(self.symbols),
                     skipped=len(self.index["skipped"]),
@@ -332,6 +337,8 @@ class Explorer(Walkthroughs, Sharing, Navigation, Changes, FunctionView, Web):
             raise MapError("stale_snapshot")
         if operation == "run" and isinstance(args, dict):
             return self.runs.action(self, **args)
+        if operation == "save_layout" and isinstance(args, dict) and set(args) == {"scope", "revision", "layout"}:
+            return save_layout(self.project.store, self.doc, **args)
         actions = {"web": self.web, "descriptions": self.descriptions, "function": self.function_view, "function_request": self.function_request,
                    "changes": self.changes, "focus": self.focus, "route": self.route, "branches": self.branches,
                    "browse": self.browse, "bundle": self.bundle, "share": self.share, "walk": self.walk, "search": self.search, "inspect": self.inspect, "impact": self.impact,
