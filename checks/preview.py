@@ -14,7 +14,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def main(tag=None):
     paths = ["flowpilot_core", "explorer", "plugin", "study", "examples", "docs",
-             "README.md", "traceribbon.cmd", "flowpilot.cmd", "CHANGELOG.md", "SECURITY.md"]
+             "README.md", "traceribbon.cmd", "flowpilot.cmd", "CHANGELOG.md", "SECURITY.md",
+             "ROADMAP.md", "CONTRIBUTING.md", "CODE_OF_CONDUCT.md"]
     archive = subprocess.check_output(["git", "archive", "--format=zip", "HEAD", "--", *paths], cwd=ROOT)
     with tempfile.TemporaryDirectory() as tmp:
         base = Path(tmp)

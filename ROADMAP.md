@@ -8,8 +8,8 @@ Explore a saved map in Codex Desktop or Claude Code. Inspect source, replay trus
 
 ## Before stable release
 
-- Verify discovery, isolation, upgrade and removal in a fresh Windows desktop profile.
-- Have an independent reader explain the delivery change and return from an evidence detour using only the offline HTML on another computer.
+- [Verify discovery, isolation, upgrade and removal](https://github.com/BASICaa/TraceRibbon/issues/2) in a fresh Windows desktop profile.
+- [Have an independent reader explain the delivery change](https://github.com/BASICaa/TraceRibbon/issues/3) and return from an evidence detour using only the offline HTML on another computer.
 
 ## How to follow a change
 
