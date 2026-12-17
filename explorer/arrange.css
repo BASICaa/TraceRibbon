@@ -85,6 +85,20 @@
  #swatches{flex-wrap:wrap}
  #swatches button[aria-pressed=true]{outline:2px solid Highlight}
 }
+@media(max-width:730px){
+ .instruments{gap:0 5px}
+ #mapTools button{min-height:24px;padding:1px 5px;font-size:12px}
+ #transform button{min-height:28px;padding-block:4px}
+ #direction{height:28px}
+}
+@media(min-width:571px) and (max-width:670px){
+ #legend{gap:10px}
+ #legend span:before{width:16px}
+ #legend .callKey:after{left:12px}
+ #direction{width:94px;padding-inline:2px}
+ #transform .divider{display:none}
+ #transform button{padding-inline:3px}
+}
 @media(max-width:520px){
  .instruments{padding-block:2px}
  body:has(.map #transform) footer{padding-block:3px}
