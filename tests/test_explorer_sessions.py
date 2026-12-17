@@ -77,6 +77,59 @@ class WorkspaceTests(unittest.TestCase):
         self.assertEqual(other["map"]["version"], self.b.open(self.request)["map"]["version"])
         self.assertNotIn(ticket, (self.root / ".flowpilot/project.json").read_text())
 
+    def test_arrangements_require_review_current_source_and_one_use(self):
+        token, version, _ = self.start_workspace()
+        self.b.open(self.request)
+
+        def action(command, **args):
+            return self.a.action(token, "arrangement", version, dict(command=command, **args))
+
+        def preview(channel):
+            return action("preview", channel=channel, goal="Follow dependencies",
+                          cards=[dict(number=1, locked=False), dict(number=2, locked=True)],
+                          links=[[1, 2, "calls"]])
+
+        first = preview("codex")
+        key = first["ticket"]
+        reply = dict(ticket=key, direction="horizontal", lanes=[[1], [2]], reason="Caller first")
+        self.assertNotIn("sample.py", first["message"])
+        self.assertNotIn("return 42", first["message"])
+        with self.assertRaisesRegex(MapError, "expired_request"):
+            self.a.propose("arrangement", **reply)
+        self.assertEqual(action("authorize", ticket=key)["message"], first["message"])
+        with self.assertRaisesRegex(MapError, "expired_request"):
+            self.b.propose("arrangement", **reply)
+        with self.assertRaisesRegex(MapError, "draft_pending"):
+            action("check", ticket=key)
+        for invalid in [dict(lanes=[[True, 2]]), dict(lanes=[[1, 1]]), dict(lanes=[[1]]),
+                        dict(lanes=[[2, 3]]), dict(lanes=[[], [1, 2]]), dict(reason=" "),
+                        dict(direction="diagonal"), dict(path="private")]:
+            with self.subTest(invalid=invalid), self.assertRaisesRegex(MapError, "invalid_arrangement"):
+                self.a.propose("arrangement", **(reply | invalid))
+        self.a.propose("arrangement", **reply)
+        with self.assertRaisesRegex(MapError, "expired_request"):
+            self.a.propose("arrangement", **reply)
+        self.assertEqual(action("check", ticket=key)["lanes"], [[1], [2]])
+        action("apply", ticket=key)
+        with self.assertRaisesRegex(MapError, "expired_request"):
+            action("apply", ticket=key)
+        second = preview("claude")
+        self.assertTrue(second["message"].startswith("/traceribbon:arrange "))
+        key = second["ticket"]
+        action("authorize", ticket=key)
+        with self.assertRaisesRegex(MapError, "expired_request"):
+            self.a.propose("arrangement", **dict(reply, ticket=key))
+        with self.assertRaisesRegex(MapError, "invalid_arrangement"):
+            action("paste", ticket=key, reply=reply)
+        action("paste", ticket=key, reply=dict(reply, ticket=key))
+        with patch("flowpilot_core.organization.monotonic", return_value=10**14):
+            with self.assertRaisesRegex(MapError, "expired_request"):
+                action("apply", ticket=key)
+        (self.root / "sample.py").write_text("def greet(): return 24\n")
+        with self.assertRaisesRegex(MapError, "source_changed"):
+            action("apply", ticket=key)
+        self.assertFalse((self.root / ".flowpilot/layouts.json").exists())
+
     def test_eviction_and_shutdown_release_session_resources(self):
         token, version, _ = self.start_workspace()
         empty = self.root.parent / "empty"

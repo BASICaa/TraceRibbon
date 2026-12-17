@@ -11,6 +11,10 @@
 #alignLayout{width:125px}
 #alignLayout:disabled{opacity:.55}
 #layoutStatus{margin-left:auto;color:var(--muted);font-size:12px}
+#suggestLayout{color:var(--file);background:var(--filebg);border:1px solid var(--line)}
+.layoutGoal{font:inherit;color:var(--ink);background:var(--editor);padding:8px;border:1px solid var(--edge);border-radius:5px}
+.layoutCommand{font:12px/1.5 var(--mono)}
+#body .summaryPreview{white-space:pre-wrap;overflow-wrap:anywhere;max-height:42dvh;overflow:auto}
 #results.arranging .fixed:after{content:'Locked';position:absolute;top:-11px;right:9px;padding:1px 5px;color:var(--ink);background:var(--panel);border:1px solid var(--edge);border-radius:4px;font:11px/1.35 system-ui}
 #results.arranging .fixed{cursor:default}
 .map #viewport.snapGrid{background:radial-gradient(color-mix(in srgb,var(--wire) 50%,var(--base)) 1px,transparent 1.2px) var(--origin) / var(--pitch) var(--pitch) local var(--base)}
@@ -43,6 +47,12 @@
 #body .viewOption{display:flex;align-items:center;gap:8px;color:var(--ink);cursor:pointer}
 .viewPreview{border:1px solid var(--edge);border-radius:6px;overflow:hidden}
 .viewPreview svg{display:block;width:100%;height:auto;max-height:42dvh}
+dialog.walk:has(.layoutPreview){width:min(920px,96%)}
+#body:has(.layoutPreview){grid-template-columns:minmax(0,1fr)}
+.layoutInfo{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.layoutPreview svg{max-height:52dvh}
+.layoutPreview.detail{max-height:52dvh;overflow:auto}
+.layoutPreview.detail svg{width:revert;height:revert;max-height:none;max-width:none}
 .viewInventory summary{cursor:pointer;color:var(--file)}
 .viewInventory p{white-space:pre-wrap;max-height:150px;overflow:auto;font:12px/1.6 var(--mono);margin-top:7px}
 #mapTools{display:flex;gap:4px}

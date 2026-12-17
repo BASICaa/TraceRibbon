@@ -65,6 +65,7 @@ export async function testReplay(app,root,messages){
  assert.equal(await $('#pathFocus').isVisible(),false)
  assert.equal(await $('#pathGroups').isVisible(),false)
  assert.equal(await $('#mapViews').isVisible(),false)
+ assert.equal(await $('#suggestLayout').isVisible(),false)
  assert.equal(await $('.onPath,.pathHidden,.offPath').count(),0)
  assert.equal(await $('#mapNotes').isVisible(),false)
  assert.equal(await $('#results .authorTag,#results [data-paint],.wire[data-weight]').count(),0)

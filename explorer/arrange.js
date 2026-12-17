@@ -102,6 +102,18 @@ function createArranger(scene,redraw,zoom,frameGroup,camera){
   if(selection.length===1)return [...selection[0].incoming,...selection[0].out]
   return edges.filter(e=>selection.includes(e.from)&&selection.includes(e.to))
  },()=>{if(editing)edit(false)},frameGroup)
+ function signature(){
+  return JSON.stringify([scope,graph,direction.value,view,nodes.map(n=>[n.key,n.x,n.y,n.w,n.h])])
+ }
+ const organizer=createOrganizer({
+  read:()=>({nodes,edges,view,fixed,valid,overlaps}),
+  signature,current:value=>editing&&!drag&&!trace&&signature()===value,
+  apply:positions=>{
+   select(null)
+   commit(positions)
+   redraw(true)
+  }
+ })
  function key(text){
   // Stable compact identifiers avoid storing file names or search text.
   let a=2166136261,b=5381
@@ -326,6 +338,7 @@ function createArranger(scene,redraw,zoom,frameGroup,camera){
   select(null)
  }
  function clear(){
+  organizer.reset()
   cancelAnimationFrame(frame);frame=0
   drag=null
   if(editing)edit(false)

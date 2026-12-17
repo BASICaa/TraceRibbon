@@ -67,5 +67,5 @@ const canvasHost=(()=>{
    throw e
   }
  }
- return {connect,action,close}
+ return {connect,action,close,arrangementHost:'Claude Code'}
 })()

@@ -124,6 +124,7 @@ class WorkspaceSessions:
             if not isinstance(app, Explorer):
                 continue
             routes = {
+                "arrangement": (app.arrangement_ticket, app.propose_arrangement),
                 "node_descriptions": (app.node_ticket, app.propose_node_descriptions),
                 "function_summary": (app.function_ticket, app.propose_function_summary),
                 "walkthrough": (app.pending, app.propose),

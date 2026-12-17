@@ -144,7 +144,7 @@ function viewDiagram(model,names,labels){
  const bounds=cards.map(n=>({x:n.x,y:n.y,width:n.w,height:n.h}))
  const tags=[]
  for(const e of lines){
-  bounds.push(e.line.getBBox())
+  if(!e.previewPath)bounds.push(e.line.getBBox())
   const tag=e.tag,label=labels&&model.view.annotations[e.key]?.label
   if(!label||!tag||tag.hidden)continue
   const x=parseFloat(tag.style.left),y=parseFloat(tag.style.top),width=parseFloat(tag.style.maxWidth)
@@ -180,7 +180,7 @@ function viewDiagram(model,names,labels){
   const marker=make('marker',{id:'tip'+i,markerWidth:13,markerHeight:14,refX:17,refY:7,orient:'auto',markerUnits:'userSpaceOnUse'})
   marker.append(make('path',{d:'M0 0L13 7 0 14Z',fill:stroke}));defs.append(marker)
   const width=({fine:1.5,medium:3,bold:5})[model.view.weights[e.key]]||2.2
-  const path=make('path',{d:e.line.getAttribute('d'),fill:'none',stroke,
+  const path=make('path',{d:e.previewPath||e.line.getAttribute('d'),fill:'none',stroke,
    'stroke-width':e.line.classList.contains('onPath')?Math.max(4,width):width,
    opacity:e.line.classList.contains('offPath') ? .4 : 1})
   if(e.kind==='unresolved')path.setAttribute('stroke-dasharray','2 6')
@@ -190,7 +190,7 @@ function viewDiagram(model,names,labels){
  })
  cards.forEach((n,i)=>{
   const x=n.x+n.w/2,y=n.y+n.h/2
-  const label=labels&&model.view.annotations[n.key]?.label
+  const label=n.previewLocked?'Locked':labels&&model.view.annotations[n.key]?.label
   const title=names&&!n.el.classList.contains('unknown')?n.title:'Node '+(i+1)
   svg.append(make('rect',{x:n.x,y:n.y,width:n.w,height:n.h,rx:8,fill:color('card'),
    stroke:paint(n,'edge'),'stroke-width':model.view.colors[n.key]?3:1}))

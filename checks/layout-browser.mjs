@@ -3,7 +3,90 @@ import {join} from 'node:path'
 import {readFileSync,writeFileSync} from 'node:fs'
 import {geometry} from './graph-browser.mjs'
 
-export async function testLayout(app,messages,reopen,root){
+async function suggestions(app,messages,propose){
+ for(const canSend of [false,'reject',true]){
+  const {p,$,operations}=await app(canSend===true?1230:320,canSend)
+  await $('#arrange').click()
+  const suggest=$('#suggestLayout'),primary=$('#actions .primary')
+  const positions=()=>$('.tile').evaluateAll(cards=>cards.map(n=>[n.offsetLeft,n.offsetTop]))
+  const before=await positions()
+  const locked=$('.tile').filter({hasText:'parcel.fee'}).first()
+  await locked.locator('.node').click()
+  await $('#lockLayout').click()
+  await suggest.click()
+  if(!canSend){
+   assert.match(await $('#body').innerText(),/cannot send/)
+   assert.equal(await primary.count(),0)
+  }else{
+   await $('#body input').check()
+   await primary.click()
+   assert.match(await $('#body pre').textContent(),/parcel.fee/)
+   await $('#actions button').first().click()
+   assert.deepEqual(messages,[])
+   await suggest.click()
+   await primary.click()
+   const reviewed=await $('#body pre').textContent()
+   assert.doesNotMatch(reviewed,/parcel|orders|subtotal/)
+   await primary.click()
+   if(canSend==='reject'){
+    await $('#feedback').filter({hasText:'declined'}).waitFor()
+   }else{
+    await suggest.filter({hasText:'Check layout'}).waitFor()
+    assert.equal(messages.pop(),reviewed)
+    const {ticket,cards,links}=JSON.parse(reviewed.split('\n').at(-1))
+    assert.equal(cards.filter(c=>c.locked).length,1)
+    const lanes=[[],[],[]]
+    for(const {number} of cards){
+     const outgoing=links.filter(([from])=>from===number)
+     lanes[outgoing.some(l=>l[2]==='defines')?0:outgoing.length?1:2].push(number)
+    }
+    const reply={ticket,lanes,direction:'horizontal',reason:'Read from files on the left through callers in the middle to the functions they call on the right.'}
+    assert.ok(!(await propose(reply)).isError)
+    assert.deepEqual(await positions(),before)
+    await suggest.click()
+    const preview=$('#body .viewPreview svg')
+    await preview.waitFor()
+    assert.equal(await preview.getByText('Locked',{exact:true}).count(),1)
+    const paths=elements=>elements.evaluateAll(list=>list.map(e=>e.getAttribute('d')))
+    const wires=await paths(preview.locator(':scope > path'))
+    const expected=await preview.locator('rect[rx="8"]').evaluateAll(rects=>rects.map(r=>['x','y'].map(k=>Math.round(Number(r.getAttribute(k))))))
+    assert.deepEqual(await positions(),before)
+    if(process.env.FP_CAPTURE)await p.screenshot({path:join(process.env.FP_CAPTURE,'suggestion.png')})
+    await $('#body .layoutInfo button').click()
+    assert.equal(await preview.evaluate(svg=>svg.clientWidth),Number(await preview.getAttribute('width')))
+    await $('#body .layoutInfo button').click()
+    await primary.click()
+    await $('#dialog').waitFor({state:'hidden'})
+    assert.deepEqual(await positions(),expected)
+    assert.equal(wires.length,links.length)
+    assert.deepEqual(await paths($('.wire')),wires)
+    assert.notDeepEqual(expected,before)
+    const index=cards.findIndex(c=>c.locked)
+    assert.deepEqual(expected[index],before[index])
+    await $('#undoLayout').click()
+    await suggest.click()
+    await primary.click()
+    await $('#body pre').waitFor()
+    await primary.click()
+    await suggest.filter({hasText:'Check layout'}).waitFor()
+    const next=JSON.parse(messages.pop().split('\n').at(-1))
+    assert.ok(!(await propose({...reply,ticket:next.ticket})).isError)
+    await $('#snapLayout').click()
+    await suggest.click()
+    await $('#feedback').filter({hasText:'layout changed'}).waitFor()
+    await $('#actions button').first().click()
+   }
+  }
+  assert.deepEqual(await positions(),before)
+  assert.ok(!operations.includes('save_layout'))
+  assert.deepEqual(messages,[])
+  await p.close()
+ }
+ console.log('Reviewed Codex messages, blocked hosts, preview fidelity, lock, undo and stale layout passed')
+}
+
+export async function testLayout(app,messages,reopen,root,propose){
+ await suggestions(app,messages,propose)
  for(const width of [1230,320]){
   const {p,$}=await app(width)
   const capture=async name=>{

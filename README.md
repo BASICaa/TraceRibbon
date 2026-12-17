@@ -103,6 +103,15 @@ Choose **Add note** on one card or connection. Give it a short label, a longer n
 
 Use the curved arrows to undo or redo edits. **Reset view** clears this view's layout edits, including notes, colors, line widths and path groups. Replay hides these edits so observed events stay visible.
 
+### Preview an AI layout
+
+Open **Map → Arrange → Suggest layout**. Choose a goal such as **Follow dependencies**, then **Review request**. The request covers the current map (2–48 cards, up to 256 connections). It includes a one-use ticket, the goal, card numbers, locks and links. Names can reveal file paths and are off by default. Source bodies, replay values and private notes stay out of the request.
+
+- **Codex** — Choose **Send to Codex**. After the reply, choose **Check layout** in Arrange.
+- **Claude Code** — In the standalone canvas choose **Continue to reply**. Copy the reviewed `/traceribbon:arrange` command into Claude Code. Paste its JSON reply back into the canvas and choose **Preview layout**.
+
+Inspect the proposed positions or choose **Actual size** for a closer look. **Discard** leaves the map alone. **Apply layout** moves unlocked cards locally. Use **Undo** to restore the previous layout or **Save to project** to persist it. Requests expire after 15 minutes. If the source or layout changed, start a new request.
+
 ### Highlight a path
 
 Open **Paths** beside the map legend. Name a group, search for connections and tick the ones you want. Choose **Apply** to highlight them together. For example, group the calls from `orders.checkout` and `orders.estimate` to `parcel.fee` to compare how they calculate delivery.

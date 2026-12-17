@@ -73,6 +73,7 @@
   </div>
   <div id="arranger" hidden>
    <div class="arrangeTools">
+    <button id="suggestLayout" aria-haspopup="dialog">Suggest layout</button>
     <button id="multiLayout" aria-pressed="false" title="Add or remove cards from selection (Shift + click)">Multi-select</button>
     <button id="snapLayout" aria-pressed="false" title="Snap the dragged card to a 20 pixel grid">Snap</button>
     <button id="lockLayout" disabled>Lock</button>
@@ -166,6 +167,7 @@ let pageEdges=[],detail=null
 /* interface.js */
 /* path-groups.js */
 /* views.js */
+/* organize.js */
 /* arrange.js */
 /* graph.js */
 /* host.js */
@@ -430,6 +432,9 @@ async function submit(fn){
    godot_changed:'Reload Godot to review fresh evidence.',web_changed:'Web files changed. Reload web to review fresh evidence.',dotnet_changed:'Reload .NET to review fresh evidence.',
    source_changed:'Source changed. Refresh and reselect.',denied:'The host declined the request. Nothing was retried.',
    timeout:'No reply. Check the conversation before trying again.',invalid_feature:'Use a unique feature name.',
+   invalid_arrangement:'Check the reply. Include this request’s ticket and use each card number exactly once.',
+   layout_changed:'The layout changed. Discard this request and start again.',
+   layout_space:'This arrangement does not fit around the locked cards. Discard it and try a smaller map.',
    scope_too_large:'Select fewer items for this message.',invalid_question:'Enter a question.'})[e.message]
   if(dialog.open)$('feedback').textContent=text||'Action blocked. Check the scope and refresh.'
   else fail(e)

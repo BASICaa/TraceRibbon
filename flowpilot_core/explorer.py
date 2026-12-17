@@ -9,6 +9,7 @@ import tokenize
 from .project import Project, _sources, _symbols
 from .store import MapError
 from .layouts import read_layouts, save_layout
+from .organization import Organization
 from .walkthrough import Walkthroughs
 from .portable import Sharing
 from .navigation import Navigation
@@ -21,7 +22,7 @@ PAGE = 24
 MAX_LINKS = 32
 
 
-class Explorer(Walkthroughs, Sharing, Navigation, Changes, FunctionView, Web):
+class Explorer(Walkthroughs, Sharing, Navigation, Changes, FunctionView, Web, Organization):
     def __init__(self, root, project_id):
         self.project = Project(root)
         self.expected = project_id
@@ -39,6 +40,7 @@ class Explorer(Walkthroughs, Sharing, Navigation, Changes, FunctionView, Web):
         if self.doc != doc:
             self.function_ticket = None
             self.node_ticket = None
+            self.arrangement_ticket = None
             self.pending = None
         self.doc = doc
         self.index = doc["index"]
@@ -60,6 +62,7 @@ class Explorer(Walkthroughs, Sharing, Navigation, Changes, FunctionView, Web):
                             revision=doc["revision"])
 
     def refresh(self):
+        self.arrangement_ticket = None
         doc, changes = self.project.refresh(expected_project=self.expected)
         self._bind(doc)
         return self.summary() | dict(parsed=changes["parsed"])
@@ -340,7 +343,8 @@ class Explorer(Walkthroughs, Sharing, Navigation, Changes, FunctionView, Web):
             return self.runs.action(self, **args)
         if operation == "save_layout" and isinstance(args, dict) and set(args) == {"scope", "revision", "layout"}:
             return save_layout(self.project.store, self.doc, **args)
-        actions = {"web": self.web, "descriptions": self.descriptions, "function": self.function_view, "function_request": self.function_request,
+        actions = {"web": self.web, "descriptions": self.descriptions, "arrangement": self.arrangement,
+                   "function": self.function_view, "function_request": self.function_request,
                    "changes": self.changes, "focus": self.focus, "route": self.route, "branches": self.branches,
                    "browse": self.browse, "bundle": self.bundle, "share": self.share, "walk": self.walk, "search": self.search, "inspect": self.inspect, "impact": self.impact,
                    "pin": self.pin, "unpin": self.unpin, "preview": self.preview, "save": self.save}
