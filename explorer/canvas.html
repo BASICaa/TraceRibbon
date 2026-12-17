@@ -65,6 +65,12 @@
    </div>
   </div>
   <div id="pages" class="row"></div>
+  <div id="pathFocus" hidden>
+   <strong id="pathName" dir="auto"></strong>
+   <span id="pathSummary" role="status"></span>
+   <button id="pathOnly" aria-pressed="false">Only this group</button>
+   <button id="clearPath">Clear</button>
+  </div>
   <div id="arranger" hidden>
    <div class="arrangeTools">
     <button id="multiLayout" aria-pressed="false" title="Add or remove cards from selection (Shift + click)">Multi-select</button>
@@ -81,7 +87,7 @@
     <div class="editActions">
      <button id="undoLayout" title="Undo layout edit" aria-label="Undo layout edit">↶</button>
      <button id="redoLayout" title="Redo layout edit" aria-label="Redo layout edit">↷</button>
-     <button id="resetLayout" title="Clear positions, locks and colors in this view">Reset view</button>
+     <button id="resetLayout" title="Clear positions, locks, styles, notes and path groups in this view">Reset view</button>
     </div>
     <button id="saveLayout" class="primary">Save to project</button>
    </div>
@@ -104,7 +110,10 @@
    <div id="legend" aria-label="Static relationships">
     <span class="callKey">Calls</span><span class="defKey">Defines</span><span class="unresolvedKey" hidden>Unresolved</span>
    </div>
-   <button id="mapNotes" aria-haspopup="dialog" hidden></button>
+   <div id="mapTools">
+    <button id="pathGroups" aria-haspopup="dialog" hidden>Paths</button>
+    <button id="mapNotes" aria-haspopup="dialog" hidden></button>
+   </div>
    <span id="count"></span>
    <div id="transform" role="group" aria-label="Graph zoom">
     <select id="direction" aria-label="Graph layout" title="Graph layout">
@@ -154,6 +163,7 @@ let token,map,canSend=false,epoch=0,mode='map',selected=null,items=[]
 let stack=[],busy=false
 let pageEdges=[],detail=null
 /* interface.js */
+/* path-groups.js */
 /* arrange.js */
 /* graph.js */
 /* host.js */

@@ -135,7 +135,7 @@ try{
   await testLayout(app,messages,async()=>{
    await server.stop()
    data=await start()
-  })
+  },root)
  }else if(studio){
   const {testStudio}=await import('./studio-browser.mjs')
   await testStudio(app,root,messages)

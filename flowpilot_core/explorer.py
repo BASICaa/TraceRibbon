@@ -152,6 +152,7 @@ class Explorer(Walkthroughs, Sharing, Navigation, Changes, FunctionView, Web):
                 break
             key = site["target"] if outgoing else site["source"]
             related.append(dict(direction="Calls" if outgoing else "Called by",
+                                caller_hash=self.symbols[site["source"]]["hash"],
                                 expression=site["expression"], status=site["status"],
                                 evidence=site["evidence"], path=site["path"], line=site["line"],
                                 column=site["column"], peer=self.card(key) if key else None,

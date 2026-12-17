@@ -36,7 +36,32 @@
 .map .wire[data-weight=bold]:not(.travel){stroke-width:5}
 .map .wire.defines[data-weight=bold]{stroke-dasharray:7 10}
 .map .wire.unresolved[data-weight=bold]{stroke-dasharray:1 10}
-#mapNotes,#annotate{color:var(--file);background:var(--filebg);border:1px solid var(--line)}
+#mapNotes,#annotate,#pathGroups{color:var(--file);background:var(--filebg);border:1px solid var(--line)}
+#mapTools{display:flex;gap:4px}
+#mapTools:not(:has(button:not([hidden]))),.list #mapTools{display:none}
+#pathFocus{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;padding:5px var(--inset);background:var(--bar);border-top:1px solid var(--line);font-size:13px}
+#pathSummary{margin-right:auto;color:var(--muted)}
+#pathOnly{border:1px solid var(--edge)}
+#pathOnly[aria-pressed=true]{background:var(--accent);color:var(--on)}
+#pathName{color:var(--accent)}
+.pathOptions{max-height:36dvh;overflow:auto;overscroll-behavior:contain}
+#body .pathOption,.pathRow{display:flex;align-items:center;gap:10px;padding:8px 4px;border-bottom:1px solid var(--line)}
+#body .pathOption{color:var(--ink);cursor:pointer}
+.pathOption:hover,.pathOption:focus-within{background:var(--hover)}
+.pathOption input{flex:none;accent-color:var(--accent)}
+.pathOption small,.pathChoice small{display:block;color:var(--muted);font:12px/1.5 system-ui}
+.pathChoice{flex:1;text-align:left;overflow-wrap:anywhere}
+#results .tile.onPath{box-shadow:0 0 0 2px var(--accent)}
+#results.pathActive .wire.onPath{opacity:1;stroke-width:4}
+#results.pathActive .wire.onPath[data-weight=bold]{stroke-width:5}
+#results.pathActive .wire.offPath,#results .bundle.offPath,#mini .offPath{opacity:.24}
+#results .tile.offPath:not(:hover,:focus-within,.picked),#results .authorTag.offPath{opacity:.55}
+#mini .place.onPath{fill:var(--accent)}
+#results .pathHidden,#mini .pathHidden{visibility:hidden;pointer-events:none}
+@media(forced-colors:active){
+ #results .tile.onPath{outline:2px solid Highlight;outline-offset:2px}
+ #pathOnly[aria-pressed=true]{outline:2px solid Highlight}
+}
 .authorTag{display:block;color:var(--file);font:500 12px/20px system-ui;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:start}
 .authorTag:before{content:'✎';margin-inline-end:5px}
 .tile>.authorTag{margin:0 10px 7px;border-top:1px solid var(--line);padding-top:4px;min-width:0}

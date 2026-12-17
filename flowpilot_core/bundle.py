@@ -55,7 +55,7 @@ def render_canvas(host_name, version, bridge):
     assets = BASE / "explorer"
     html = (assets / "canvas.html").read_text(encoding="utf-8")
     for name in ("studio.css", "studio.js", "interface.css", "graph.css", "arrange.css", "arrange.js", "function.css", "walkthrough.css", "interface.js",
-                 "graph.js", "web.js", "function.js", "walkthrough.js", "navigation.js", "runs.js", "replay.js", "values.js", "changes.js", "share.js", "commands.js", "captions.js", "sync.js"):
+                 "graph.js", "path-groups.js", "web.js", "function.js", "walkthrough.js", "navigation.js", "runs.js", "replay.js", "values.js", "changes.js", "share.js", "commands.js", "captions.js", "sync.js"):
         html = html.replace(f"/* {name} */", (assets / name).read_text(encoding="utf-8"))
     html = html.replace("/* host.js */", bridge)
     return html.replace("__HOST_NAME__", host_name).replace("__EXPLORER_VERSION__", version)

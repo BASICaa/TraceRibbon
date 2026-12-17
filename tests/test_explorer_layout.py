@@ -64,6 +64,21 @@ class LayoutTests(unittest.TestCase):
         self.assertEqual(saved[SCOPE]['layout'], VIEW)
         self.assertEqual(saved['new-123']['layout'], annotated)
 
+    def test_groups_reference_only_distinct_edges(self):
+        group = dict(name='After credit', edges=['eabc-12', 'eabc-34'])
+        for groups in [None, {}, [None], [dict(group, name=' ')], [dict(group, name='x'*49)],
+                       [dict(group, name='a\nb')], [dict(group, edges=[])], [dict(group, edges=[NODE])],
+                       [dict(group, edges=['eabc-12']*2)], [dict(group, source='data')],
+                       [group, dict(group, name='AFTER CREDIT')],
+                       [dict(group, name=str(i)) for i in range(33)]]:
+            with self.subTest(groups=groups), self.assertRaisesRegex(MapError, 'invalid_layout'):
+                self.save(self.a, layout=dict(VIEW, groups=groups))
+        self.assertFalse(self.file.exists())
+        original = self.a.project.store.primary.read_bytes()
+        saved = self.save(self.a, layout=dict(VIEW, groups=[group]))
+        self.assertEqual(self.open('Shop').summary()['layouts'][SCOPE], saved)
+        self.assertEqual(self.a.project.store.primary.read_bytes(), original)
+
     def test_invalid_layout_refused(self):
         for entry in [None, {}, dict(label=' ', note=''), dict(label='a\nb', note=''),
                       dict(label='x'*41, note=''), dict(label='', note='x'*501),

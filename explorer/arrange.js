@@ -85,7 +85,7 @@ function radialLayout(nodes,center){
 }
 
 // View preferences never enter the source graph, host messages or shared tours.
-function createArranger(scene,redraw,zoom){
+function createArranger(scene,redraw,zoom,frameGroup){
  const direction=$('direction'),bar=$('arranger'),toggle=$('arrange')
  const picker=$('paintTarget'),palette=$('swatches'),help=$('arrangeHelp')
  const annotate=$('annotate'),notes=$('mapNotes'),weight=$('lineWeight')
@@ -96,6 +96,11 @@ function createArranger(scene,redraw,zoom){
  const publish=$('saveLayout'),status=$('layoutStatus')
  let nodes=[],edges=[],view,project,scope,scopeId,revision,editing=false,selection=[],drag,trace=false
  let past=[],future=[],persistent=true,frame=0,adding=false
+ const paths=createPathGroups(scene,change,()=>{
+  if(picker.value!=='node')return targets().filter(t=>t.line)
+  if(selection.length===1)return [...selection[0].incoming,...selection[0].out]
+  return edges.filter(e=>selection.includes(e.from)&&selection.includes(e.to))
+ },()=>{if(editing)edit(false)},frameGroup)
  function key(text){
   // Stable compact identifiers avoid storing file names or search text.
   let a=2166136261,b=5381
@@ -139,7 +144,12 @@ function createArranger(scene,redraw,zoom){
    n.key='n'+key(id)+'_'+count
    n.title=n.el.querySelector('code')?.textContent||'Node'
   }
-  for(const e of edges)e.key='e'+key(e.from.key+'|'+e.to.key+'|'+e.kind)
+  for(const e of edges){
+   e.key='e'+key(e.from.key+'|'+e.to.key+'|'+e.kind)
+   e.groupKey=e.site?'e'+key(JSON.stringify(e.site)):e.key
+  }
+  view.groups=readPathGroups(dataView?.groups)
+  paths.mount(nodes,edges,trace)
   // Ignore malformed stored values, including non-finite coordinates.
   for(const [id,p] of Object.entries(dataView?.places||{})){
    if(/^n[\w-]+$/.test(id)&&Array.isArray(p)&&p.length===2&&p.every(v=>Number.isFinite(v)&&v>=12&&v<50000))view.places[id]=p
@@ -266,7 +276,8 @@ function createArranger(scene,redraw,zoom){
   for(const b of palette.children)b.setAttribute('aria-pressed',String(picked.length>0&&picked.every(t=>(view.colors[t.key]||'default')===b.value)))
   $('undoLayout').disabled=!past.length
   $('redoLayout').disabled=!future.length
-  $('resetLayout').disabled=![view.places,view.colors,view.annotations,view.weights].some(m=>Object.keys(m).length)&&!view.snap
+  paths.render(view.groups)
+  $('resetLayout').disabled=![view.places,view.colors,view.annotations,view.weights].some(m=>Object.keys(m).length)&&!view.snap&&!view.groups.length
  }
  function targets(){
   const links=[...new Set(selection.flatMap(n=>[...n.incoming,...n.out]))]
@@ -297,6 +308,7 @@ function createArranger(scene,redraw,zoom){
  }
  function edit(on){
   editing=on;adding=false
+  if(on)paths.unfilter()
   for(const e of edges)e.line.classList.remove('active')
   for(const n of nodes)n.el.classList.remove('active')
   scene.classList.toggle('arranging',on)
@@ -309,6 +321,7 @@ function createArranger(scene,redraw,zoom){
   cancelAnimationFrame(frame);frame=0
   drag=null
   if(editing)edit(false)
+  paths.clear()
   for(const n of nodes){delete n.el.dataset.paint;n.tag?.remove()}
   notes.hidden=true
   nodes=[];edges=[];selection=[]
@@ -351,7 +364,7 @@ function createArranger(scene,redraw,zoom){
  $('redoLayout').onclick=()=>undo(future,past)
  $('resetLayout').onclick=()=>change(()=>{
   if(direction.value==='free')direction.value=view.base
-  view.places={};view.colors={};view.weights={};view.annotations={};view.locks=[];view.snap=false
+  view.places={};view.colors={};view.weights={};view.annotations={};view.locks=[];view.snap=false;view.groups=[]
   paint();redraw(true)
  })
  picker.onchange=paint
@@ -553,5 +566,5 @@ function createArranger(scene,redraw,zoom){
   if(drag)finish({pointerId:drag.id},true)
   edit(false);toggle.focus();e.stopImmediatePropagation()
  },true)
- return {mount,clear,base,apply,get editing(){return editing}}
+ return {mount,clear,base,apply,refreshPaths:()=>paths.render(view.groups),get editing(){return editing}}
 }

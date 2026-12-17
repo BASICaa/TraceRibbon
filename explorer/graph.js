@@ -4,11 +4,19 @@ const graphView=(()=>{
  const frame=$('viewport'),plane=$('plane'),scene=$('results')
  const ns='http://www.w3.org/2000/svg'
  let nodes=[],edges=[],layers=[],selectedNode,svg
- let width=0,height=0,scale=1,fitMode='auto',drag=null
+ let width=0,height=0,scale=1,fitMode='auto',drag=null,priorCamera=null
  const arranger=createArranger(scene,(refit,preview)=>{
   if(refit)fitMode='fit'
   layout(preview)
- },()=>scale)
+ },()=>scale,isolated=>{
+  if(isolated){
+   priorCamera=capture()
+   fit()
+  }else if(priorCamera){
+   restore(priorCamera)
+   priorCamera=null
+  }
+ })
  const svgEl=(tag,attrs)=>{
   const e=document.createElementNS(ns,tag)
   for(const [key,value] of Object.entries(attrs))e.setAttribute(key,value)
@@ -40,6 +48,16 @@ const graphView=(()=>{
  function connect(from,to,kind,link){
   if(!from||!to)return
   const edge={from,to,kind}
+  // Individual call sites and unresolved web nodes can change ordinal when
+  // a neighboring reference disappears. Group those by evidence instead.
+  if(link?.direction){
+   edge.site=[link.direction,link.peer?.id,link.path,link.line,link.column,link.expression,link.caller_hash]
+   edge.location=link.path+' · L'+link.line+' · col '+(link.column+1)
+  }else if(link?.sites&&kind==='unresolved'){
+   const site=link.sites[0]
+   edge.site=[link.source,link.target,current?.args?.revision,site.path,site.line,site.verb,site.detail,site.code]
+   edge.location=site.path+' · L'+site.line+' · unresolved'
+  }
   if(link?.sites){
    const badge=button(link.label,()=>webEvidence(link),'bundle webLink')
    badge.setAttribute('aria-label','Inspect '+link.label+' · '+webName(link.source)+' → '+webName(link.target))
@@ -106,8 +124,8 @@ const graphView=(()=>{
   data.links.forEach((link,i)=>{
    const peer=tile(branches[i],!!link.peer)
    peer.identity=link.peer?.id
-   if(link.direction==='Called by')connect(peer,selectedNode,'calls')
-   else connect(selectedNode,peer,link.peer?'calls':'unresolved')
+   if(link.direction==='Called by')connect(peer,selectedNode,'calls',link)
+   else connect(selectedNode,peer,link.peer?'calls':'unresolved',link)
   })
   for(let i=0;i<(data.children||[]).length;i++){
    const child=tile(branches[i+data.links.length],true)
@@ -344,9 +362,16 @@ const graphView=(()=>{
  function drawMini(){
   mini.setAttribute('viewBox','0 0 '+width+' '+height)
   mini.replaceChildren()
-  for(const e of edges)mini.append(svgEl('path',{d:e.line.getAttribute('d')}))
-  for(const n of nodes)mini.append(svgEl('rect',{x:n.x,y:n.y,width:n.w,height:n.h,rx:9,
-   class:n===selectedNode||n.el.classList.contains('anchor')?'marked':'place'}))
+  for(const e of edges){
+   e.mini=svgEl('path',{d:e.line.getAttribute('d')})
+   mini.append(e.mini)
+  }
+  for(const n of nodes){
+   n.mini=svgEl('rect',{x:n.x,y:n.y,width:n.w,height:n.h,rx:9,
+    class:n===selectedNode||n.el.classList.contains('anchor')?'marked':'place'})
+   mini.append(n.mini)
+  }
+  arranger.refreshPaths()
   windowBox=svgEl('rect',{class:'window'})
   mini.append(windowBox)
  }
@@ -398,6 +423,17 @@ const graphView=(()=>{
  function fit(type='fit'){
   if(!nodes.length)return
   fitMode=type
+  if(priorCamera){
+   // Fit the isolated connections without changing the saved card positions.
+   const boxes=nodes.filter(n=>n.el.classList.contains('onPath')).map(n=>({x:n.x,y:n.y,width:n.w,height:n.h}))
+   for(const e of edges)if(e.line.classList.contains('onPath'))boxes.push(e.line.getBBox())
+   const left=Math.min(...boxes.map(b=>b.x)),right=Math.max(...boxes.map(b=>b.x+b.width))
+   const top=Math.min(...boxes.map(b=>b.y)),bottom=Math.max(...boxes.map(b=>b.y+b.height))
+   resize(Math.min(1,frame.clientWidth/(right-left+32),frame.clientHeight/(bottom-top+32)))
+   frame.scrollLeft=scene.offsetLeft+(left+right)*scale/2-frame.clientWidth/2
+   frame.scrollTop=scene.offsetTop+(top+bottom)*scale/2-frame.clientHeight/2
+   return
+  }
   const full=Math.min(frame.clientWidth/width,frame.clientHeight/height)
   const min=type==='auto'?(traceMap ? .91 : selectedNode ? .84 : .64):0
   resize(Math.max(min,Math.min(1,full)))
@@ -484,6 +520,7 @@ const graphView=(()=>{
   for(const n of nodes)observer.observe(n.el)
  }
  function capture(){
+  if(priorCamera)return priorCamera
   return nodes.length?{scale,fitMode,left:frame.scrollLeft,top:frame.scrollTop}:null
  }
  function restore(state){

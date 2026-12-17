@@ -23,7 +23,7 @@ def _match(pattern, value):
 
 def validate(layout):
     required = {"mode", "base", "places", "colors", "locks", "snap"}
-    _check(isinstance(layout, dict) and required <= set(layout) <= required | {"weights", "annotations"})
+    _check(isinstance(layout, dict) and required <= set(layout) <= required | {"weights", "annotations", "groups"})
     _check(layout["mode"] in MODES and layout["base"] in MODES[:-1] and type(layout["snap"]) is bool)
     places, colors, locks = layout["places"], layout["colors"], layout["locks"]
     _check(isinstance(places, dict) and len(places) <= 256)
@@ -51,6 +51,17 @@ def validate(layout):
             _check(not re.search(r"[\x00-\x08\x0b-\x1f\x7f\ud800-\udfff]", text))
         _check("\n" not in entry["label"] and "\t" not in entry["label"])
         _check(entry["label"].strip() or entry["note"].strip())
+    groups = layout.get("groups", [])
+    _check(isinstance(groups, list) and len(groups) <= 32)
+    names = set()
+    for group in groups:
+        _check(isinstance(group, dict) and set(group) == {"name", "edges"})
+        name, edges = group["name"], group["edges"]
+        _check(isinstance(name, str) and 0 < len(name) <= 48 and name == name.strip())
+        _check(not re.search(r"[\x00-\x1f\x7f\ud800-\udfff]", name) and name.lower() not in names)
+        names.add(name.lower())
+        _check(isinstance(edges, list) and 0 < len(edges) <= 768)
+        _check(all(_match("e" + KEY, edge) for edge in edges) and len(set(edges)) == len(edges))
 
 
 def read_layouts(store, owner):
