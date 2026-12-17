@@ -91,6 +91,16 @@ Claude sees limited metadata such as relative paths, symbol names and line refer
 
 Use `--host claude`, `--host codex` or `--host both` with `install`, `doctor`, `update` and `uninstall`. Omitting the flag keeps the Codex default. For both hosts, operations run in order. If the second fails, the first may already have succeeded. Check each with `doctor` and retry only the affected host.
 
+## Arrange the canvas
+
+In **Map**, use the layout selector beside the zoom controls. **Auto layout** adapts to the available space. Choose **Horizontal** or **Vertical** for a fixed direction, or **Radial** to put the open function or a highly connected node at the center.
+
+Choose **Arrange** to edit the current view. Drag a card or focus it and use the arrow keys. Hold Shift for larger steps. Moving a node switches to **Freeform**. Leave space between cards or the move snaps back.
+
+Select a line to color it. Select a node to color the card, all its connections or a single relationship. The slashed swatch clears a color. Use the curved arrows to undo or redo edits. **Reset view** clears custom positions and colors for this view. **Done** restores normal code navigation.
+
+These settings stay in this canvas and, when available, local browser storage for this project and origin. They survive map refresh. A new host session or browser address can start with defaults. Customizations stay out of shared tours and recorded evidence.
+
 ## Keep a map current
 
 Open the same folder in Codex and Claude Code. Both use the saved `.flowpilot` map. Save a Python file and leave the canvas visible. After a short pause, TraceRibbon groups nearby saves, reparses changed files and reopens the selected definition when it still exists. A changed definition can mark an explanation or tour stop for review. Your words stay saved.
