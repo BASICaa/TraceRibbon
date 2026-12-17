@@ -99,7 +99,9 @@ Choose **Arrange** to edit the current view. Drag a card or focus it and use the
 
 Select a line to color it. Select a node to color the card, all its connections or a single relationship. The slashed swatch clears a color. Use the curved arrows to undo or redo edits. **Reset view** clears custom positions and colors for this view. **Done** restores normal code navigation.
 
-These settings stay in this canvas and, when available, local browser storage for this project and origin. They survive map refresh. A new host session or browser address can start with defaults. Customizations stay out of shared tours and recorded evidence.
+Shift-click more cards, or turn on **Multi-select** and tap the cards you want. Drag a selected card to move the group. **Snap** uses a 20-pixel grid. **Align / gaps** aligns two or more cards or evens out the gaps between three or more. **Lock** keeps selected cards in place. Unlock them before moving the group.
+
+**Save to project** stores this view's layout, colors, locks and grid setting in `.flowpilot/layouts.json`. Open the same view in another canvas session to restore it. If another session saved first, refresh to load its version. A refresh after a conflict replaces your unsaved changes for that view. Without an explicit save, edits stay in the current canvas and local browser storage when available. Shared tours and recorded evidence exclude these preferences.
 
 ## Keep a map current
 

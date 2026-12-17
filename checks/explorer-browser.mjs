@@ -132,7 +132,10 @@ try{
   await testCommands(app,server,data,root,messages)
  }else if(process.argv[3]==='--layout'){
   const {testLayout}=await import('./layout-browser.mjs')
-  await testLayout(app,messages)
+  await testLayout(app,messages,async()=>{
+   await server.stop()
+   data=await start()
+  })
  }else if(studio){
   const {testStudio}=await import('./studio-browser.mjs')
   await testStudio(app,root,messages)

@@ -66,13 +66,30 @@
   </div>
   <div id="pages" class="row"></div>
   <div id="arranger" hidden>
-   <span id="arrangeHelp" role="status"></span>
-   <select id="paintTarget" aria-label="Color target" hidden></select>
-   <div id="swatches" role="group" aria-label="Colors" hidden></div>
-   <div class="editActions">
-    <button id="undoLayout" title="Undo layout edit" aria-label="Undo layout edit">↶</button>
-    <button id="redoLayout" title="Redo layout edit" aria-label="Redo layout edit">↷</button>
-    <button id="resetLayout" title="Clear positions and colors in this view">Reset view</button>
+   <div class="arrangeTools">
+    <button id="multiLayout" aria-pressed="false" title="Add or remove cards from selection (Shift + click)">Multi-select</button>
+    <button id="snapLayout" aria-pressed="false" title="Snap the dragged card to a 20 pixel grid">Snap</button>
+    <button id="lockLayout" disabled>Lock</button>
+    <select id="alignLayout" aria-label="Align or distribute selected nodes" disabled>
+     <option value="">Align / gaps</option>
+     <optgroup label="Align">
+      <option value="left">Left edges</option><option value="center">Horizontal centers</option><option value="right">Right edges</option>
+      <option value="top">Top edges</option><option value="middle">Vertical centers</option><option value="bottom">Bottom edges</option>
+     </optgroup>
+     <optgroup label="Equal gaps"><option value="across">Across</option><option value="down">Down</option></optgroup>
+    </select>
+    <div class="editActions">
+     <button id="undoLayout" title="Undo layout edit" aria-label="Undo layout edit">↶</button>
+     <button id="redoLayout" title="Redo layout edit" aria-label="Redo layout edit">↷</button>
+     <button id="resetLayout" title="Clear positions, locks and colors in this view">Reset view</button>
+    </div>
+    <button id="saveLayout" class="primary">Save to project</button>
+   </div>
+   <div class="arrangeTools">
+    <span id="arrangeHelp" role="status"></span>
+    <select id="paintTarget" aria-label="Color target" hidden></select>
+    <div id="swatches" role="group" aria-label="Colors" hidden></div>
+    <span id="layoutStatus" role="status"></span>
    </div>
   </div>
   <div class="instruments">

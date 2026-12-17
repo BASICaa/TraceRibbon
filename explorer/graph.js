@@ -357,6 +357,8 @@ const graphView=(()=>{
   scene.style.left=Math.max(0,(frame.clientWidth-w)/2)+'px'
   scene.style.top=Math.max(0,(frame.clientHeight-h)/2)+'px'
   scene.style.transform='scale('+scale+')'
+  frame.style.setProperty('--pitch',scale*20+'px')
+  frame.style.setProperty('--origin',(scene.offsetLeft-scale*10)+'px '+(scene.offsetTop-scale*10)+'px')
   $('zoom').textContent=Math.round(scale*100)+'%'
   $('minus').disabled=scale<=.2
   $('plus').disabled=scale>=2.5

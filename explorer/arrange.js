@@ -91,8 +91,10 @@ function createArranger(scene,redraw,zoom){
  const colors=['default','blue','violet','green','amber','red']
  const modes=['auto','horizontal','vertical','radial','free']
  const memory=new Map()
- let nodes=[],edges=[],view,project,scope,editing=false,selectedTile,drag,trace=false
- let past=[],future=[],persistent=true,frame=0
+ const multi=$('multiLayout'),snap=$('snapLayout'),lock=$('lockLayout'),align=$('alignLayout')
+ const publish=$('saveLayout'),status=$('layoutStatus')
+ let nodes=[],edges=[],view,project,scope,scopeId,revision,editing=false,selection=[],drag,trace=false
+ let past=[],future=[],persistent=true,frame=0,adding=false
  function key(text){
   // Stable compact identifiers avoid storing file names or search text.
   let a=2166136261,b=5381
@@ -110,13 +112,23 @@ function createArranger(scene,redraw,zoom){
  function mount(list,links,data,isTrace){
   nodes=list;edges=links;trace=isTrace
   project='traceribbon.layout.1.'+map.version.project_id
-  const saved=read(project)
-  direction.value=modes.includes(saved)?saved:'auto'
+  // A web snapshot revision changes on refresh. Its view identity does not.
+  scopeId=key(JSON.stringify([current?.op,current?.args,data?.item?.id],(field,value)=>field==='revision'?undefined:value))
+  scope=project+'.'+scopeId
+  const saved=trace?null:map.layouts?.[scopeId]
+  revision=saved?.revision??null
+  const local=read(scope)
+  // Never apply a stale draft over a newer project save.
+  const dataView=trace?null:(saved&&local?.revision!==revision?saved.layout:local)
+  const mode=dataView?.mode||read(project)
+  direction.value=modes.includes(mode)?mode:'auto'
   direction.querySelector('[value=free]').disabled=trace
   if(trace&&direction.value==='free')direction.value='auto'
-  scope=project+'.'+key(JSON.stringify([current?.op,current?.args,data?.item?.id]))
-  view={base:'auto',places:{},colors:{}}
-  const dataView=trace?null:read(scope)
+  view={base:'auto',places:{},colors:{},locks:[],snap:dataView?.snap===true}
+  publish.hidden=map.layouts===undefined
+  publish.disabled=map.layouts===null
+  status.textContent=publish.disabled?'Project layouts unavailable · Local edits only':
+   dataView?.dirty?(persistent?'Local changes':'Session only'):saved?'Project layout':''
   if(modes.slice(0,-1).includes(dataView?.base))view.base=dataView.base
   const seen=new Map()
   for(const n of nodes){
@@ -134,11 +146,14 @@ function createArranger(scene,redraw,zoom){
   for(const [id,c] of Object.entries(dataView?.colors||{})){
    if(/^[ne][\w-]+$/.test(id)&&colors.includes(c))view.colors[id]=c
   }
+  if(Array.isArray(dataView?.locks))view.locks=dataView.locks.filter(k=>typeof k==='string'&&Object.hasOwn(view.places,k))
   past=[];future=[];paint()
  }
+ const fixed=n=>view.locks.includes(n.key)
  function paint(){
   for(const n of nodes){
-   n.el.classList.toggle('picked',n===selectedTile)
+   n.el.classList.toggle('picked',selection.includes(n))
+   n.el.classList.toggle('fixed',editing&&fixed(n))
    n.el.classList.remove('blocked')
    if(view.colors[n.key])n.el.dataset.paint=view.colors[n.key]
    else delete n.el.dataset.paint
@@ -149,36 +164,47 @@ function createArranger(scene,redraw,zoom){
    else delete e.line.dataset.paint
    e.line.classList.toggle('chosen',picked.includes(e))
   }
+  multi.setAttribute('aria-pressed',String(adding))
+  snap.setAttribute('aria-pressed',String(view.snap))
+  $('viewport').classList.toggle('snapGrid',editing&&view.snap)
+  lock.disabled=!selection.length
+  lock.textContent=selection.some(fixed)?'Unlock':'Lock'
+  align.disabled=selection.length<2||selection.some(fixed)
+  align.querySelector('optgroup:last-child').disabled=selection.length<3
   for(const b of palette.children)b.setAttribute('aria-pressed',String(picked.length>0&&picked.every(t=>(view.colors[t.key]||'default')===b.value)))
   $('undoLayout').disabled=!past.length
   $('redoLayout').disabled=!future.length
-  $('resetLayout').disabled=!Object.keys(view.places).length&&!Object.keys(view.colors).length
+  $('resetLayout').disabled=!Object.keys(view.places).length&&!Object.keys(view.colors).length&&!view.snap
  }
  function targets(){
-  if(!selectedTile)return []
-  const links=[...new Set([...selectedTile.incoming,...selectedTile.out])]
-  if(picker.value==='all')return [selectedTile,...links]
+  const links=[...new Set(selection.flatMap(n=>[...n.incoming,...n.out]))]
+  if(picker.value==='all')return [...selection,...links]
   if(picker.value==='lines')return links
-  if(picker.value==='node')return [selectedTile]
+  if(picker.value==='node')return selection
   return links.filter(e=>e.key===picker.value)
  }
- function select(n){
-  selectedTile=n
-  help.textContent=n?n.title:'Drag a node or select a line'+(persistent?'':' · Session only')
+ function select(n,extend=false){
+  if(!n)selection=[]
+  else if(!extend)selection=[n]
+  else if(selection.includes(n))selection=selection.filter(p=>p!==n)
+  else selection.push(n)
+  const many=selection.length>1,first=selection[0]
+  help.textContent=many?selection.length+' selected':first?.title||
+   (adding?'Select cards to group them':'Drag a card · Shift + click to select more')
   help.title=help.textContent
-  picker.hidden=palette.hidden=!n
-  picker.replaceChildren(new Option('Node','node'))
-  if(n&&(n.out.length||n.incoming.length)){
-   picker.add(new Option('Node and lines','all'))
+  picker.hidden=palette.hidden=!first
+  picker.replaceChildren(new Option(many?'Selected nodes':'Node','node'))
+  if(selection.some(p=>p.out.length||p.incoming.length)){
+   picker.add(new Option(many?'Nodes and lines':'Node and lines','all'))
    picker.add(new Option('Connected lines','lines'))
-   for(const e of new Set([...n.incoming,...n.out])){
-    picker.add(new Option((e.from===n?'To '+e.to.title:'From '+e.from.title)+' · '+e.kind,e.key))
+   if(!many)for(const e of new Set([...first.incoming,...first.out])){
+    picker.add(new Option((e.from===first?'To '+e.to.title:'From '+e.from.title)+' · '+e.kind,e.key))
    }
   }
   paint()
  }
  function edit(on){
-  editing=on
+  editing=on;adding=false
   for(const e of edges)e.line.classList.remove('active')
   for(const n of nodes)n.el.classList.remove('active')
   scene.classList.toggle('arranging',on)
@@ -192,12 +218,31 @@ function createArranger(scene,redraw,zoom){
   drag=null
   if(editing)edit(false)
   for(const n of nodes)delete n.el.dataset.paint
-  nodes=[];edges=[];selectedTile=null
+  nodes=[];edges=[];selection=[]
  }
  function state(){return {mode:direction.value,view:structuredClone(view)}}
- function save(){
-  write(scope,view);write(project,direction.value);paint()
+ function cache(dirty=false){
+  write(scope,{...view,mode:direction.value,revision,dirty})
+  write(project,direction.value)
  }
+ function save(){
+  cache(true);paint()
+  status.textContent=publish.disabled?'Project layouts unavailable · Local edits only':
+   persistent?'Local changes':'Session only'
+ }
+ publish.onclick=()=>locked(async()=>{
+  if(drag||trace||!editing)return
+  try{
+   const record=await call('save_layout',{scope:scopeId,revision,layout:{...view,mode:direction.value}})
+   map.layouts[scopeId]=record
+   revision=record.revision
+   cache()
+   status.textContent='Saved to project'
+  }catch(err){
+   status.textContent=err.message==='layout_conflict'?'Another session saved first. Refresh to load its layout.':
+    err.message==='layout_limit'?'Layout storage full. Changes kept locally.':'Could not save. Refresh the map and try again.'
+  }
+ })
  function change(fn){
   if(drag)return
   past.push(state());if(past.length>32)past.shift()
@@ -213,7 +258,7 @@ function createArranger(scene,redraw,zoom){
  $('redoLayout').onclick=()=>undo(future,past)
  $('resetLayout').onclick=()=>change(()=>{
   if(direction.value==='free')direction.value=view.base
-  view.places={};view.colors={};redraw(true)
+  view.places={};view.colors={};view.locks=[];view.snap=false;redraw(true)
  })
  picker.onchange=paint
  for(const color of colors){
@@ -235,7 +280,7 @@ function createArranger(scene,redraw,zoom){
     if(modes.slice(0,-1).includes(previous))view.base=previous
     write(scope,view)
    }
-   write(project,direction.value)
+   save()
   }
   if(direction.value==='free'&&!trace)edit(true)
   else if(editing)edit(false)
@@ -246,63 +291,142 @@ function createArranger(scene,redraw,zoom){
   const radial=base()==='radial'
   if(radial)radialLayout(list,focus||list.find(n=>n.el.classList.contains('anchor'))||
    list.reduce((a,b)=>a.out.length+a.incoming.length>=b.out.length+b.incoming.length?a:b))
-  if(direction.value!=='free'&&!drag)return radial
-  const placed=[],places=direction.value==='free'?view.places:{}
+  const free=direction.value==='free'
+  if(!free&&!drag&&!view.locks.length)return radial
+  const placed=[],places=view.places
+  const priority=n=>fixed(n)?2:free&&places[n.key]?1:0
   // Keep moved cards first. Route new cards around them after refresh or expansion.
-  const sorted=list.slice().sort((a,b)=>Number(!!places[b.key])-Number(!!places[a.key]))
+  const sorted=list.slice().sort((a,b)=>priority(b)-priority(a))
   for(const n of sorted){
-   if(places[n.key])[n.x,n.y]=places[n.key]
+   if(priority(n))[n.x,n.y]=places[n.key]
    for(let other;(other=placed.find(p=>overlaps(n,p)));)n.y=other.y+other.h+32
    placed.push(n)
   }
   if(drag){
-   const n=drag.node
-   n.x=drag.x;n.y=drag.y
-   n.el.classList.toggle('blocked',nodes.some(p=>p!==n&&overlaps(n,p)))
+   const blocked=!valid(drag.preview)
+   for(const [n,[x,y]] of drag.preview){
+    n.x=x;n.y=y
+    n.el.classList.toggle('blocked',blocked)
+   }
   }
   return true
  }
  function overlaps(a,b){
   return a.x<b.x+b.w+22&&a.x+a.w+22>b.x&&a.y<b.y+b.h+22&&a.y+a.h+22>b.y
  }
- function move(n,x,y){
-  if(nodes.some(p=>p!==n&&overlaps({...n,x,y},p))){
+ // Compute proposed positions without mutating either the scene or its history.
+ function valid(positions){
+  const cards=nodes.map(n=>positions.has(n)?{...n,x:positions.get(n)[0],y:positions.get(n)[1]}:n)
+  return cards.every((n,i)=>!positions.has(nodes[i])||
+   (n.x>=12&&n.y>=12&&n.x<50000&&n.y<50000&&cards.every(p=>p===n||!overlaps(n,p))))
+ }
+ function commit(positions){
+  if(!valid(positions)){
    help.textContent='Leave space between nodes';redraw();return
   }
   change(()=>{
    if(direction.value!=='free'){
-    view.base=direction.value;view.places={}
+    view.base=direction.value
+    view.places=Object.fromEntries(nodes.filter(fixed).map(n=>[n.key,[n.x,n.y]]))
+    view.locks=Object.keys(view.places)
     direction.value='free'
    }
-   view.places[n.key]=[x,y]
+   for(const [n,p] of positions)view.places[n.key]=p
    redraw()
   })
+ }
+ function starts(){return new Map(selection.map(n=>[n,[n.x,n.y]]))}
+ function translate(initial,anchor,dx,dy){
+  const [x,y]=initial.get(anchor)
+  if(view.snap){
+   dx=Math.round((x+dx)/20)*20-x
+   dy=Math.round((y+dy)/20)*20-y
+  }
+  const points=[...initial.values()]
+  dx=Math.max(dx,20-Math.min(...points.map(p=>p[0])))
+  dy=Math.max(dy,20-Math.min(...points.map(p=>p[1])))
+  return new Map([...initial].map(([n,[a,b]])=>[n,[a+dx,b+dy]]))
+ }
+ multi.onclick=()=>{
+  adding=!adding
+  if(!selection.length)select(null)
+  else paint()
+ }
+ snap.onclick=()=>change(()=>{view.snap=!view.snap})
+ lock.onclick=()=>change(()=>{
+  if(selection.some(fixed)){
+   const keys=new Set(selection.map(n=>n.key))
+   view.locks=view.locks.filter(k=>!keys.has(k))
+  }else{
+   for(const n of selection){
+    view.locks.push(n.key)
+    view.places[n.key]=[n.x,n.y]
+   }
+  }
+  redraw()
+ })
+ align.onchange=()=>{
+  const op=align.value
+  align.value=''
+  if(!op||selection.length<2||selection.some(fixed))return
+  const along=['left','center','right','across'].includes(op)
+  const axis=along?'x':'y',size=along?'w':'h'
+  const ordered=selection.slice().sort((a,b)=>a[axis]-b[axis])
+  const low=ordered[0][axis],high=Math.max(...ordered.map(n=>n[axis]+n[size]))
+  const positions=starts()
+  const spacing=op==='across'||op==='down'
+  const gap=(high-low-ordered.reduce((total,n)=>total+n[size],0))/(ordered.length-1)
+  if(spacing&&(ordered.length<3||gap<22)){
+   help.textContent='Spread the outer cards farther apart';return
+  }
+  const fraction={left:0,top:0,center:.5,middle:.5,right:1,bottom:1}[op]
+  let cursor=low
+  for(const n of ordered){
+   positions.get(n)[along?0:1]=spacing?cursor:low+(high-low-n[size])*fraction
+   cursor+=n[size]+gap
+  }
+  commit(positions)
  }
  function nodeAt(e){return nodes.find(n=>n.el===e.target.closest('.tile'))}
  scene.addEventListener('pointerdown',e=>{
   if(!editing||e.button!==0||drag)return
   const n=nodeAt(e)
   if(!n)return
-  select(n)
-  drag={id:e.pointerId,node:n,startX:e.clientX,startY:e.clientY,x:n.x,y:n.y,left:n.x,top:n.y}
   scene.setPointerCapture(e.pointerId)
+  const extend=e.shiftKey||e.ctrlKey||e.metaKey||adding
+  const deselect=extend&&selection.includes(n)
+  if(!selection.includes(n))select(n,extend)
+  if(!selection.includes(n))return
+  if(selection.some(fixed)){
+   if(deselect){select(n,true);return}
+   help.textContent='Unlock before moving';return
+  }
+  const initial=starts()
+  drag={id:e.pointerId,node:n,startX:e.clientX,startY:e.clientY,initial,preview:initial,extend,deselect}
  })
  scene.addEventListener('pointermove',e=>{
   if(!drag||drag.id!==e.pointerId)return
   const dx=e.clientX-drag.startX,dy=e.clientY-drag.startY
   if(!drag.moved&&Math.hypot(dx,dy)<4)return
   drag.moved=true
-  drag.x=Math.max(22,Math.min(49000,drag.left+dx/zoom()))
-  drag.y=Math.max(22,Math.min(49000,drag.top+dy/zoom()))
+  drag.preview=translate(drag.initial,drag.node,dx/zoom(),dy/zoom())
   if(!frame)frame=requestAnimationFrame(()=>{frame=0;redraw(false,true)})
  })
  function finish(e,cancel){
   if(!drag||drag.id!==e.pointerId)return
   const d=drag;drag=null
   cancelAnimationFrame(frame);frame=0
-  d.node.el.classList.remove('blocked')
-  if(cancel||!d.moved){if(d.moved)redraw();return}
-  move(d.node,d.x,d.y)
+  for(const n of d.initial.keys()){
+   n.el.classList.remove('blocked')
+   ;[n.x,n.y]=d.initial.get(n)
+  }
+  if(cancel){redraw();return}
+  if(!d.moved){
+   if(d.deselect)select(d.node,true)
+   else if(!d.extend)select(d.node)
+   return
+  }
+  commit(d.preview)
  }
  scene.addEventListener('pointerup',e=>finish(e,false))
  scene.addEventListener('lostpointercapture',e=>finish(e,true))
@@ -317,15 +441,17 @@ function createArranger(scene,redraw,zoom){
    return
   }
   const n=nodeAt(e)
-  if(n)select(n)
+  if(n&&e.detail===0)select(n,adding||e.shiftKey)
  },true)
  scene.addEventListener('keydown',e=>{
   if(!editing)return
-  const n=nodeAt(e),step=e.shiftKey?40:10
+  const n=nodeAt(e),step=e.shiftKey?40:view.snap?20:10
   const delta={ArrowLeft:[-step,0],ArrowRight:[step,0],ArrowUp:[0,-step],ArrowDown:[0,step]}[e.key]
   if(n&&delta&&!e.target.closest('pre,textarea,input')){
    e.preventDefault();e.stopPropagation()
-   select(n);move(n,Math.max(22,n.x+delta[0]),Math.max(22,n.y+delta[1]))
+   if(!selection.includes(n))select(n)
+   if(selection.some(fixed)){help.textContent='Unlock before moving';return}
+   commit(translate(starts(),n,...delta))
   }
  })
  document.addEventListener('keydown',e=>{
