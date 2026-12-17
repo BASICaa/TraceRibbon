@@ -1,10 +1,16 @@
 <h1 align="center">TraceRibbon</h1>
 
-<p align="center"><strong>Follow a call. Replay a bug. Turn the path into a code tour.</strong></p>
+<p align="center"><strong>Why did an $8 credit trigger a $6 delivery fee?</strong></p>
+
+<p align="center">
+  <a href="https://basicaa.github.io/TraceRibbon/"><strong>Try the checkout bug</strong></a> &nbsp;·&nbsp;
+  <a href="https://basicaa.github.io/TraceRibbon/replay.html"><strong>Watch the Python replay (0:36)</strong></a>
+</p>
 
 <p align="center">
   <img alt="Status: source preview" src="https://img.shields.io/badge/status-source%20preview-b55c20">
   <img alt="Host: Codex Desktop" src="https://img.shields.io/badge/Codex-Desktop-22262b">
+  <a href="#claude-code"><img alt="Host: Claude Code" src="https://img.shields.io/badge/Claude-Code-cc785c"></a>
   <img alt="Platform: Windows" src="https://img.shields.io/badge/platform-Windows-306499">
   <img alt="Python 3.11 or newer" src="https://img.shields.io/badge/Python-3.11%2B-356b52">
 </p>
@@ -18,16 +24,14 @@
   <a href="#privacy-and-execution">Privacy</a>
 </p>
 
-TraceRibbon is a local code map for Codex Desktop. Open a function on the canvas to see its callers, the lines that connect them and the code it calls next. Replay a Python script you trust, then turn the route you found into an interactive HTML file a teammate can open offline.
-
-**Why did an $8 credit add a $6 delivery charge?** The shop below checks delivery *after* applying credit. The highlighted subtraction takes the basket from $55 to $47, below the $50 threshold.
+TraceRibbon maps your code locally for Codex Desktop and Claude Code. Follow a call from the terminal or open the canvas to see the lines that connect two functions. Replay a trusted Python script on the canvas, then turn the path into an interactive HTML tour a teammate can open offline.
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/tour-light.png">
   <img alt="TraceRibbon showing the checkout call, the delivery rule and the two stops of a guided tour" src="docs/tour.png" width="100%">
 </picture>
 
-**Try it without installing anything.** [Download the two-stop tour](https://raw.githubusercontent.com/BASICaa/TraceRibbon/main/examples/delivery-tour.html) using **Save link as**, then open the HTML file in a browser. Use the arrow keys to move between stops. [Read the sample source](examples/Shop/).
+**Prefer an offline copy?** [Download the two-stop tour](https://raw.githubusercontent.com/BASICaa/TraceRibbon/main/examples/delivery-tour.html) using **Save link as**, then open the HTML file in a browser. Use the arrow keys to move between stops. [Read the sample source](examples/Shop/).
 
 ## Quick start
 
