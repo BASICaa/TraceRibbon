@@ -53,7 +53,27 @@ class LayoutTests(unittest.TestCase):
         self.assertEqual(self.a.refresh()['layouts'], {SCOPE: new, 'second-123': other})
         self.assertNotIn('sample.py', self.file.read_text())
 
+    def test_authored_marks_and_legacy_view(self):
+        self.save(self.a)
+        edge = 'eabc-12'
+        entry = dict(label='After credit', note='Line 7\n<example>')
+        annotated = dict(VIEW, annotations={NODE: entry, edge: dict(label='', note='Reason')},
+                         weights={edge: 'bold'})
+        self.save(self.a, layout=annotated, scope='new-123')
+        saved = self.open('Shop').summary()['layouts']
+        self.assertEqual(saved[SCOPE]['layout'], VIEW)
+        self.assertEqual(saved['new-123']['layout'], annotated)
+
     def test_invalid_layout_refused(self):
+        for entry in [None, {}, dict(label=' ', note=''), dict(label='a\nb', note=''),
+                      dict(label='x'*41, note=''), dict(label='', note='x'*501),
+                      dict(label=False, note='ok'), dict(label='ok', note='\0'),
+                      dict(label='ok', note='ok', extra=True)]:
+            with self.subTest(entry=entry), self.assertRaisesRegex(MapError, 'invalid_layout'):
+                self.save(self.a, layout=dict(VIEW, annotations={NODE: entry}))
+        for weights in [[], {NODE: 'bold'}, {'eabc-12': '7px'}]:
+            with self.assertRaisesRegex(MapError, 'invalid_layout'):
+                self.save(self.a, layout=dict(VIEW, weights=weights))
         for fields in [dict(colors={NODE: 'url(file)'}), dict(places={NODE: [True, 1]}),
                        dict(places={NODE: [float('nan'), 60]}), dict(locks=['missing']),
                        dict(places={NODE: [1, 200000]}), dict(text='PRIVATE'), dict(snap=1)]:

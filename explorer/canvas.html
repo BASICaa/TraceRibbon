@@ -87,7 +87,15 @@
    </div>
    <div class="arrangeTools">
     <span id="arrangeHelp" role="status"></span>
-    <select id="paintTarget" aria-label="Color target" hidden></select>
+    <select id="paintTarget" aria-label="Style target" hidden></select>
+    <button id="annotate" aria-haspopup="dialog" hidden>Add note</button>
+    <select id="lineWeight" aria-label="Line weight" hidden>
+     <option value="mixed" disabled>Mixed widths</option>
+     <option value="">Auto width</option>
+     <option value="fine">Fine</option>
+     <option value="medium">Medium</option>
+     <option value="bold">Bold</option>
+    </select>
     <div id="swatches" role="group" aria-label="Colors" hidden></div>
     <span id="layoutStatus" role="status"></span>
    </div>
@@ -96,6 +104,7 @@
    <div id="legend" aria-label="Static relationships">
     <span class="callKey">Calls</span><span class="defKey">Defines</span><span class="unresolvedKey" hidden>Unresolved</span>
    </div>
+   <button id="mapNotes" aria-haspopup="dialog" hidden></button>
    <span id="count"></span>
    <div id="transform" role="group" aria-label="Graph zoom">
     <select id="direction" aria-label="Graph layout" title="Graph layout">
@@ -105,7 +114,7 @@
      <option value="radial">Radial</option>
      <option value="free">Freeform</option>
     </select>
-    <button id="arrange" aria-pressed="false" title="Move nodes and color connections">Arrange</button>
+    <button id="arrange" aria-pressed="false" title="Move, style and annotate nodes and connections">Arrange</button>
     <span class="divider"></span>
     <button id="minus" data-icon="minus" aria-label="Zoom out" title="Zoom out (−)"></button>
     <button id="zoom" aria-label="Reset to 100%" title="Actual size (0)">100%</button>

@@ -88,6 +88,7 @@ function radialLayout(nodes,center){
 function createArranger(scene,redraw,zoom){
  const direction=$('direction'),bar=$('arranger'),toggle=$('arrange')
  const picker=$('paintTarget'),palette=$('swatches'),help=$('arrangeHelp')
+ const annotate=$('annotate'),notes=$('mapNotes'),weight=$('lineWeight')
  const colors=['default','blue','violet','green','amber','red']
  const modes=['auto','horizontal','vertical','radial','free']
  const memory=new Map()
@@ -124,7 +125,7 @@ function createArranger(scene,redraw,zoom){
   direction.value=modes.includes(mode)?mode:'auto'
   direction.querySelector('[value=free]').disabled=trace
   if(trace&&direction.value==='free')direction.value='auto'
-  view={base:'auto',places:{},colors:{},locks:[],snap:dataView?.snap===true}
+  view={base:'auto',places:{},colors:{},weights:{},annotations:{},locks:[],snap:dataView?.snap===true}
   publish.hidden=map.layouts===undefined
   publish.disabled=map.layouts===null
   status.textContent=publish.disabled?'Project layouts unavailable · Local edits only':
@@ -146,12 +147,92 @@ function createArranger(scene,redraw,zoom){
   for(const [id,c] of Object.entries(dataView?.colors||{})){
    if(/^[ne][\w-]+$/.test(id)&&colors.includes(c))view.colors[id]=c
   }
+  for(const [id,w] of Object.entries(dataView?.weights||{})){
+   if(/^e[\w-]+$/.test(id)&&['fine','medium','bold'].includes(w))view.weights[id]=w
+  }
+  for(const [id,a] of Object.entries(dataView?.annotations||{})){
+   if(/^[ne][\w-]+$/.test(id)&&validNote(a))view.annotations[id]={label:a.label,note:a.note}
+  }
   if(Array.isArray(dataView?.locks))view.locks=dataView.locks.filter(k=>typeof k==='string'&&Object.hasOwn(view.places,k))
   past=[];future=[];paint()
  }
  const fixed=n=>view.locks.includes(n.key)
+ function validNote(a){
+  return typeof a?.label==='string'&&typeof a.note==='string'&&
+   [...a.label].length<=40&&[...a.note].length<=500&&(a.label.trim()||a.note.trim())&&
+   !/[\n\t]/.test(a.label)&&!/[\x00-\x08\x0b-\x1f\x7f\ud800-\udfff]/u.test(a.label+a.note)
+ }
+ function subject(t){
+  return t.line?t.from.title+' → '+t.to.title+' · '+t.kind:t.title
+ }
+ function marked(){return [...nodes,...edges].filter(t=>view.annotations[t.key])}
+ function renderNote(t){
+  const entry=view.annotations[t.key]
+  if(!entry){t.tag?.remove();t.tag=null;return}
+  if(!t.tag){
+   t.tag=el('span','authorTag')
+   t.tag.dir='auto'
+   if(t.line)scene.append(t.tag)
+   else t.el.append(t.tag)
+  }
+  const caption=entry.label||'Note'
+  if(t.tag.textContent!==caption)t.tag.textContent=caption
+  t.tag.title=['Map note',entry.label,entry.note].filter(Boolean).join('\n')
+ }
+ function openNote(target){
+  const value=view.annotations[target.key]
+  const label=el('input'),note=el('textarea')
+  label.maxLength=40;note.maxLength=500;note.rows=4
+  label.dir=note.dir='auto'
+  label.value=value?.label||'';note.value=value?.note||''
+  const short=el('label','','Map label · 40 characters'),long=el('label','','Note · 500 characters')
+  short.append(label);long.append(note)
+  $('heading').textContent=value?'Edit map note':'Add map note'
+  $('body').replaceChildren(el('strong','noteSubject',subject(target)),short,long)
+  $('feedback').textContent='Apply keeps this note in browser storage when available.'+
+   (publish.hidden?'':' Save to project also writes it to the layout file. Anyone with that file can read it.')
+  function apply(entry){
+   if(entry&&!validNote(entry)){
+    $('feedback').textContent='Enter a label or note using plain text.'
+    return
+   }
+   change(()=>{
+    if(entry)view.annotations[target.key]=entry
+    else delete view.annotations[target.key]
+   })
+   $('dialog').close()
+   redraw()
+  }
+  const actions=$('actions')
+  actions.replaceChildren(button('Cancel',()=>$('dialog').close()))
+  if(value)actions.append(button('Remove',()=>apply(null)))
+  actions.append(button('Apply',()=>apply({label:label.value.trim(),note:note.value.trim()}),'primary'))
+  $('dialog').showModal();label.focus()
+ }
+ annotate.onclick=()=>openNote(targets()[0])
+ notes.onclick=()=>{
+  $('heading').textContent='Map notes'
+  $('body').replaceChildren(...marked().map(t=>{
+   const {label,note}=view.annotations[t.key]
+   const row=el('section','noteEntry')
+   row.append(el('small','noteSubject',subject(t)))
+   if(label)row.append(el('strong','',label))
+   if(note)row.append(el('p','',note))
+   return row
+  }))
+  $('feedback').textContent='Added in Arrange. Select a card or line there to edit its note.'
+  $('actions').replaceChildren(button('Close',()=>$('dialog').close()))
+  $('dialog').showModal()
+ }
+ weight.onchange=()=>change(()=>{
+  for(const t of targets().filter(t=>t.line)){
+   if(weight.value)view.weights[t.key]=weight.value
+   else delete view.weights[t.key]
+  }
+ })
  function paint(){
   for(const n of nodes){
+   renderNote(n)
    n.el.classList.toggle('picked',selection.includes(n))
    n.el.classList.toggle('fixed',editing&&fixed(n))
    n.el.classList.remove('blocked')
@@ -160,10 +241,21 @@ function createArranger(scene,redraw,zoom){
   }
   const picked=targets()
   for(const e of edges){
+   renderNote(e)
+   if(view.weights[e.key])e.line.dataset.weight=view.weights[e.key]
+   else delete e.line.dataset.weight
    if(view.colors[e.key])e.line.dataset.paint=view.colors[e.key]
    else delete e.line.dataset.paint
    e.line.classList.toggle('chosen',picked.includes(e))
   }
+  const count=marked().length
+  notes.hidden=!count
+  notes.textContent='Notes ('+count+')'
+  annotate.hidden=picked.length!==1
+  annotate.textContent=view.annotations[picked[0]?.key]?'Edit note':'Add note'
+  const weights=new Set(picked.filter(t=>t.line).map(t=>view.weights[t.key]||''))
+  weight.hidden=!weights.size
+  weight.value=weights.size>1?'mixed':[...weights][0]||''
   multi.setAttribute('aria-pressed',String(adding))
   snap.setAttribute('aria-pressed',String(view.snap))
   $('viewport').classList.toggle('snapGrid',editing&&view.snap)
@@ -174,7 +266,7 @@ function createArranger(scene,redraw,zoom){
   for(const b of palette.children)b.setAttribute('aria-pressed',String(picked.length>0&&picked.every(t=>(view.colors[t.key]||'default')===b.value)))
   $('undoLayout').disabled=!past.length
   $('redoLayout').disabled=!future.length
-  $('resetLayout').disabled=!Object.keys(view.places).length&&!Object.keys(view.colors).length&&!view.snap
+  $('resetLayout').disabled=![view.places,view.colors,view.annotations,view.weights].some(m=>Object.keys(m).length)&&!view.snap
  }
  function targets(){
   const links=[...new Set(selection.flatMap(n=>[...n.incoming,...n.out]))]
@@ -217,7 +309,8 @@ function createArranger(scene,redraw,zoom){
   cancelAnimationFrame(frame);frame=0
   drag=null
   if(editing)edit(false)
-  for(const n of nodes)delete n.el.dataset.paint
+  for(const n of nodes){delete n.el.dataset.paint;n.tag?.remove()}
+  notes.hidden=true
   nodes=[];edges=[];selection=[]
  }
  function state(){return {mode:direction.value,view:structuredClone(view)}}
@@ -258,7 +351,8 @@ function createArranger(scene,redraw,zoom){
  $('redoLayout').onclick=()=>undo(future,past)
  $('resetLayout').onclick=()=>change(()=>{
   if(direction.value==='free')direction.value=view.base
-  view.places={};view.colors={};view.locks=[];view.snap=false;redraw(true)
+  view.places={};view.colors={};view.weights={};view.annotations={};view.locks=[];view.snap=false
+  paint();redraw(true)
  })
  picker.onchange=paint
  for(const color of colors){

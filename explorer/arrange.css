@@ -1,5 +1,5 @@
 /* Keep personal marks separate from the selection, hover and trace colors. */
-#direction,#paintTarget,#alignLayout{font:inherit;font-size:13px;color:var(--ink);background:var(--bar);border:1px solid var(--edge);border-radius:5px;height:30px;padding:0 6px}
+#direction,#paintTarget,#alignLayout,#lineWeight{font:inherit;font-size:13px;color:var(--ink);background:var(--bar);border:1px solid var(--edge);border-radius:5px;height:30px;padding:0 6px}
 #direction{width:111px}
 #transform #arrange{padding:5px 10px}
 #arrange[aria-pressed=true]{color:var(--accent);background:var(--tint)}
@@ -30,17 +30,36 @@
 .wireHit{stroke:transparent;stroke-width:14;vector-effect:non-scaling-stroke;fill:none;pointer-events:none}
 #results.arranging .wireHit{pointer-events:stroke;cursor:pointer}
 #results.arranging .wire:has(+.wireHit:hover){stroke-width:5;opacity:1}
-.map .wire[data-paint]:not(.travel){stroke:var(--paint);stroke-width:2.8}
+.map .wire[data-paint]:not(.travel,.active){stroke:var(--paint);stroke-width:2.8}
+.map .wire[data-weight=fine]:not(.travel){stroke-width:1.5}
+.map .wire[data-weight=medium]:not(.travel){stroke-width:3}
+.map .wire[data-weight=bold]:not(.travel){stroke-width:5}
+.map .wire.defines[data-weight=bold]{stroke-dasharray:7 10}
+.map .wire.unresolved[data-weight=bold]{stroke-dasharray:1 10}
+#mapNotes,#annotate{color:var(--file);background:var(--filebg);border:1px solid var(--line)}
+.authorTag{display:block;color:var(--file);font:500 12px/20px system-ui;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:start}
+.authorTag:before{content:'✎';margin-inline-end:5px}
+.tile>.authorTag{margin:0 10px 7px;border-top:1px solid var(--line);padding-top:4px;min-width:0}
+#results>.authorTag{position:absolute;transform:translate(-50%,-50%);background:var(--filebg);border:1px solid var(--edge);padding:1px 5px;border-radius:4px;width:max-content;pointer-events:none}
+.noteEntry{display:grid;gap:4px;border-inline-start:2px solid var(--file);padding-inline-start:12px}
+.noteSubject,.noteEntry{overflow-wrap:anywhere;min-width:0}
+.noteSubject{color:var(--muted)}
+.noteEntry p{white-space:pre-wrap}
 #results.arranging .tile{cursor:grab;touch-action:none;user-select:none}
 #results.arranging .tile *{cursor:inherit}
 #results.arranging .picked{outline:2px solid var(--accent);outline-offset:3px;z-index:3}
 #results.arranging .picked:active{cursor:grabbing}
 #results.arranging .picked.blocked{outline-color:var(--danger)}
-#results.arranging .wire.chosen{stroke-width:4}
+#results.arranging .wire.chosen:not([data-weight]){stroke-width:4}
 #results.arranging:has(.chosen) .wire:not(.chosen){opacity:.42}
 #results.arranging .wire.active{stroke-width:2}
 .tracing #arrange,.tracing #arrange+.divider{display:none}
-@media(forced-colors:active){.map .wire[data-paint]:not(.travel){stroke:CanvasText}.wireHit{forced-color-adjust:none}}
+@media(forced-colors:active){.map .wire[data-paint]:not(.travel,.active){stroke:CanvasText}.wireHit{forced-color-adjust:none}
+ #swatches button{width:auto;padding:2px;border:1px solid ButtonText}
+ #swatches button:before{content:attr(aria-label);width:auto;height:auto;box-shadow:none}
+ #swatches{flex-wrap:wrap}
+ #swatches button[aria-pressed=true]{outline:2px solid Highlight}
+}
 @media(max-width:520px){
  .instruments{padding-block:2px}
  body:has(.map #transform) footer{padding-block:3px}

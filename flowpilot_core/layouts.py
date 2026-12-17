@@ -22,7 +22,8 @@ def _match(pattern, value):
 
 
 def validate(layout):
-    _check(isinstance(layout, dict) and set(layout) == {"mode", "base", "places", "colors", "locks", "snap"})
+    required = {"mode", "base", "places", "colors", "locks", "snap"}
+    _check(isinstance(layout, dict) and required <= set(layout) <= required | {"weights", "annotations"})
     _check(layout["mode"] in MODES and layout["base"] in MODES[:-1] and type(layout["snap"]) is bool)
     places, colors, locks = layout["places"], layout["colors"], layout["locks"]
     _check(isinstance(places, dict) and len(places) <= 256)
@@ -35,6 +36,21 @@ def validate(layout):
     _check(len(set(locks)) == len(locks))
     for key, color in colors.items():
         _check((_match(NODE, key) or _match("e" + KEY, key)) and color in COLORS)
+    weights = layout.get("weights", {})
+    annotations = layout.get("annotations", {})
+    _check(isinstance(weights, dict) and len(weights) <= 768)
+    for key, weight in weights.items():
+        _check(_match("e" + KEY, key) and weight in ("fine", "medium", "bold"))
+    _check(isinstance(annotations, dict) and len(annotations) <= 768)
+    for key, entry in annotations.items():
+        _check(_match(NODE, key) or _match("e" + KEY, key))
+        _check(isinstance(entry, dict) and set(entry) == {"label", "note"})
+        for field, limit in (("label", 40), ("note", 500)):
+            text = entry[field]
+            _check(isinstance(text, str) and len(text) <= limit)
+            _check(not re.search(r"[\x00-\x08\x0b-\x1f\x7f\ud800-\udfff]", text))
+        _check("\n" not in entry["label"] and "\t" not in entry["label"])
+        _check(entry["label"].strip() or entry["note"].strip())
 
 
 def read_layouts(store, owner):

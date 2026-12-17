@@ -97,11 +97,15 @@ In **Map**, use the layout selector beside the zoom controls. **Auto layout** ad
 
 Choose **Arrange** to edit the current view. Drag a card or focus it and use the arrow keys. Hold Shift for larger steps. Moving a node switches to **Freeform**. Leave space between cards or the move snaps back.
 
-Select a line to color it. Select a node to color the card, all its connections or a single relationship. The slashed swatch clears a color. Use the curved arrows to undo or redo edits. **Reset view** clears custom positions and colors for this view. **Done** restores normal code navigation.
+Select a line to change its color or width. Select a card to style that card, its connections or a single relationship from the dropdown. The slashed swatch clears a color. **Auto width** restores the original line weight.
+
+Choose **Add note** on one card or connection. Give it a short label, a longer note or both. For example, label the line from `checkout` to `fee` “After credit” and note why the order fell below the delivery threshold. Choose **Apply**, then **Done** to resume browsing. **Notes** lists all annotations in the current view, including labels that couldn't fit beside a line. To change or remove a note, select its card or line in **Arrange** and choose **Edit note**.
+
+Use the curved arrows to undo or redo edits. **Reset view** clears this view's layout edits, including notes, colors and line widths. Replay hides annotations so observed events stay visible.
 
 Shift-click more cards, or turn on **Multi-select** and tap the cards you want. Drag a selected card to move the group. **Snap** uses a 20-pixel grid. **Align / gaps** aligns two or more cards or evens out the gaps between three or more. **Lock** keeps selected cards in place. Unlock them before moving the group.
 
-**Save to project** stores this view's layout, colors, locks and grid setting in `.flowpilot/layouts.json`. Open the same view in another canvas session to restore it. If another session saved first, refresh to load its version. A refresh after a conflict replaces your unsaved changes for that view. Without an explicit save, edits stay in the current canvas and local browser storage when available. Shared tours and recorded evidence exclude these preferences.
+**Save to project** stores this view's layout, styles, notes, locks and grid setting in `.flowpilot/layouts.json`. Anyone with that file can read the notes. Open the same view in another canvas session to restore it. If another session saved first, refresh to load its version. A refresh after a conflict replaces your unsaved changes for that view. Without an explicit save, edits stay in the current canvas and local browser storage when available. Shared tours and recorded evidence exclude these preferences.
 
 ## Keep a map current
 

@@ -95,7 +95,94 @@ export async function testLayout(app,messages,reopen){
  }
  await precision(app,reopen)
  await narrowLock(app,reopen)
+ await annotations(app,reopen)
  assert.deepEqual(messages,[])
+}
+
+async function annotations(app,reopen){
+ const {p,$}=await app(1230)
+ const fee=$('.tile').filter({hasText:'parcel.fee'}).first()
+ const apply=async(label,note)=>{
+  await $('#annotate').click()
+  await $('#body input').fill(label)
+  await $('#body textarea').fill(note)
+  await $('#actions .primary').click()
+ }
+ await $('#arrange').click()
+ await $('#resetLayout').click()
+ await fee.locator('.node').click()
+ await apply('Delivery rule','Below $50, charge $6.\n<img src=x onerror=alert(1)>')
+ await $('#swatches [value=blue]').click()
+ await $('#paintTarget').selectOption({label:'From orders.checkout · calls'})
+ await $('#lineWeight').selectOption('bold')
+ await $('#swatches [value=violet]').click()
+ await apply('Check total','Which amount reaches the rule?')
+ await $('#annotate').click()
+ await $('#body input').fill('Discard')
+ await p.keyboard.press('Escape')
+ assert.equal(await $('#arranger').isVisible(),true)
+ await $('#undoLayout').click()
+ assert.equal(await $('.authorTag').count(),1)
+ await $('#redoLayout').click()
+ await $('#arrange').click()
+ await $('#fit').click()
+ const line=$('.wire[data-weight=bold]')
+ assert.equal(await line.getAttribute('data-paint'),'violet')
+ assert.equal(await line.evaluate(e=>getComputedStyle(e).strokeWidth),'5px')
+ await $('#results > .authorTag').waitFor()
+ assert.equal(await $('#results > .authorTag').innerText(),'Check total')
+ await geometry($,7)
+ if(process.env.FP_CAPTURE)await p.screenshot({path:join(process.env.FP_CAPTURE,'annotations.png')})
+ for(const layout of ['horizontal','vertical']){
+  await $('#direction').selectOption(layout)
+  await $('#results > .authorTag').waitFor()
+  assert.ok(await $('#results').evaluate(scene=>{
+   const tag=scene.querySelector(':scope > .authorTag').getBoundingClientRect()
+   return [...scene.querySelectorAll('.wire')].every(line=>{
+    const matrix=line.getScreenCTM(),length=line.getTotalLength()
+    for(let i=0;i<length;i+=2){
+     const p=line.getPointAtLength(i).matrixTransform(matrix)
+     if(p.x>tag.left&&p.x<tag.right&&p.y>tag.top&&p.y<tag.bottom)return false
+    }
+    return true
+   })
+  }),'A label must leave all connectors visible in '+layout)
+ }
+ await $('#direction').selectOption('horizontal')
+ await $('#mapNotes').click()
+ assert.match(await $('#body').innerText(),/<img src=x/)
+ assert.equal(await $('#body img').count(),0)
+ await $('#actions button').click()
+ await $('#arrange').click()
+ await $('#saveLayout').click()
+ await $('#layoutStatus').filter({hasText:'Saved to project'}).waitFor()
+ await p.close()
+ await reopen()
+ const fresh=await app(320),q=fresh.$
+ await q('#theme').click()
+ await q('#mapNotes').click()
+ assert.equal(await q('.noteEntry').count(),2)
+ assert.match(await q('#body').innerText(),/Which amount/)
+ assert.equal(await q('.wire[data-weight=bold]').count(),1)
+ assert.equal(await q('#results > .authorTag').isVisible(),false,'Tight routes fall back to Notes')
+ await q('#actions button').click()
+ await q('#arrange').click()
+ await q('.tile[data-paint=blue] .node').click()
+ await q('#annotate').click()
+ await q('#actions button').filter({hasText:'Remove'}).click()
+ assert.equal(await q('.tile .authorTag').count(),0)
+ await q('#paintTarget').selectOption('lines')
+ await q('#lineWeight').selectOption('fine')
+ assert.equal(await q('.wire.calls[data-weight=fine]').count(),2)
+ assert.equal(await q('.wire.defines[data-weight=fine]').count(),1)
+ assert.ok(await q('body').evaluate(b=>b.scrollWidth<=innerWidth))
+ if(process.env.FP_CAPTURE)await fresh.p.screenshot({path:join(process.env.FP_CAPTURE,'marks320.png')})
+ await q('#resetLayout').click()
+ assert.equal(await q('.authorTag,[data-weight]').count(),0)
+ await q('#undoLayout').click()
+ assert.equal(await q('.authorTag').count(),1)
+ await fresh.p.close()
+ console.log('Node and line notes, inert text, widths, undo, removal and compact project reload passed')
 }
 
 async function narrowLock(app,reopen){

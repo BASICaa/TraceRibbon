@@ -218,6 +218,7 @@ const graphView=(()=>{
    breadth=Math.max(breadth,group.size)
   }
   const rail=outside.length?42+Math.min(outside.length,10)*9:22
+  const annotated=edges.some(e=>e.tag)
   for(const group of layers){
    const extent=Math.max(...group.map(n=>n.along))
    let across=rail+(breadth-group.size)/2
@@ -226,6 +227,7 @@ const graphView=(()=>{
     across+=n.across+space
    }
    depth+=extent+gap
+   if(!compact&&!compactColumns&&group.some(n=>n.out.some(e=>e.tag)))depth+=vertical?40:64
   }
   // Center smaller columns on their neighbors while retaining the minimum gap.
   for(const group of layers){
@@ -300,7 +302,35 @@ const graphView=(()=>{
     && taken.every(t=>Math.abs(t.x-x)>pad*2+2||Math.abs(t.y-y)>32))
    badge.hidden=!p
    if(p){
-    taken.push(p);badge.style.left=p.x+'px';badge.style.top=p.y+'px'
+    taken.push({x:p.x,y:p.y,pad});badge.style.left=p.x+'px';badge.style.top=p.y+'px'
+   }
+  }
+  // Evidence badges have first choice. If a route is too tight the full
+  // annotation remains available in Notes, without covering an endpoint.
+  const strokes=[]
+  if(annotated&&!preview)for(const {line} of edges){
+   const span=line.getTotalLength(),steps=Math.min(128,Math.ceil(span/8))
+   for(let i=1;i<steps;i++)strokes.push(line.getPointAtLength(span*i/steps))
+  }
+  for(const {tag,line} of edges){
+   if(!tag)continue
+   tag.hidden=true
+   if(preview)continue
+   const span=line.getTotalLength()
+   placement:for(const pad of [52,34]){
+    for(const ratio of [.5,.36,.64,.22,.78]){
+     const {x:cx,y:cy}=line.getPointAtLength(span*ratio)
+     for(const [x,y] of [[cx,cy-21],[cx,cy+21],[cx+pad+5,cy],[cx-pad-5,cy],[cx,cy-37],[cx,cy+37]]){
+      if(x<pad||x>width-pad||y<14||y>height-14)continue
+      if(nodes.some(n=>x>n.x-pad&&x<n.x+n.w+pad&&y>n.y-16&&y<n.y+n.h+16))continue
+      if(taken.some(t=>Math.abs(t.x-x)<pad+t.pad&&Math.abs(t.y-y)<31))continue
+      if(strokes.some(t=>Math.abs(t.x-x)<pad&&Math.abs(t.y-y)<16))continue
+      taken.push({x,y,pad})
+      tag.style.left=x+'px';tag.style.top=y+'px';tag.style.maxWidth=(2*pad-8)+'px'
+      tag.hidden=false
+      break placement
+     }
+    }
    }
   }
   if(preview)return
