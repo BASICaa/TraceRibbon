@@ -54,7 +54,7 @@ python -m pip install "mcp==1.28.1"
 .\traceribbon.cmd doctor
 ```
 
-Look for **TraceRibbon 0.8.7 enabled** and **Local Python launcher OK**. Keep the environment installed. Restart Codex Desktop, open a project and type this in a fresh chat.
+Look for **TraceRibbon 0.9.0 enabled** and **Local Python launcher OK**. Keep the environment installed. Restart Codex Desktop, open a project and type this in a fresh chat.
 
 ```text
 traceribbon open

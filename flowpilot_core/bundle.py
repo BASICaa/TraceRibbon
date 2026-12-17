@@ -13,7 +13,7 @@ BASE = Path(__file__).resolve().parents[1]
 # Preserve the installed plugin identity so upgrades reuse the same registration.
 NAME = "flowpilot-explorer"
 VERSION = "0.8.0"
-COMMAND_VERSION = "0.8.7"
+COMMAND_VERSION = "0.9.0"
 
 
 def stage_runtime(dest, *, host_name, version, bridge):
