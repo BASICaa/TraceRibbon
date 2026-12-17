@@ -33,6 +33,8 @@
 .tracing #arrange,.tracing #arrange+.divider{display:none}
 @media(forced-colors:active){.map .wire[data-paint]:not(.travel){stroke:CanvasText}.wireHit{forced-color-adjust:none}}
 @media(max-width:520px){
+ .instruments{padding-block:2px}
+ body:has(.map #transform) footer{padding-block:3px}
  #transform{width:100%;justify-content:space-between;flex-wrap:wrap}
  #direction{width:91px;padding:0 2px;font-size:12px}
  #transform #arrange{font-size:12px;padding:4px}
