@@ -12,7 +12,7 @@
 .map .tile{position:absolute;left:var(--x);top:var(--y);width:var(--w);max-width:none;cursor:default;
  border:1px solid var(--edge);border-radius:8px;background:var(--card);box-shadow:0 2px 3px #07080a12}
 .map .tile.open,.map .tile.anchor{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
-.map .card .node{min-height:76px;padding:12px 15px;gap:12px;border-radius:7px}
+.map .card .node{min-height:76px;padding:12px 15px;gap:12px;border-radius:inherit}
 .map .card .node>.icon:first-child{align-self:flex-start;margin-top:3px}
 .map .card .node .location{font-size:12px}
 .map .card .node code{font-size:16px}
@@ -130,11 +130,26 @@
 .webMap #context .tool{margin-left:auto}
 .webGroup{border-bottom:1px solid var(--line);padding-block:8px}
 .webSite{padding-block:6px}
-body:has(.webMap) footer #stats{display:none}
+body:has(.webMap,.godotMap,.netMap) footer :is(.sourceKey,#stats){display:none}
+.packedRanges{font-size:12px;color:var(--muted);max-width:100%}
+.packedRanges summary{cursor:pointer}
+.packedRanges[open]{flex-basis:100%}
+.packedRanges small{display:block;max-height:6rem;overflow:auto;padding:6px}
+.origin:has(.registration){grid-template-columns:minmax(0,1fr)}
+.origin .registration{overflow-wrap:anywhere}
 body:has(.webMap) footer:before{content:'Web · Static references'}
 .webSite pre{margin:8px 0;font-size:13px}
 .webSite strong{font:600 14px var(--mono)}
+.webSite:has(.signalDetails) strong{font-family:inherit;font-size:15px;line-height:1.5}
 .webSite small{margin-top:5px}
+.signalDetails{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 16px;margin:12px 0;align-items:baseline}
+.signalDetails dt{color:var(--muted);font-size:13px}
+.signalDetails dd{margin:0;font:14px/1.5 var(--mono);overflow-wrap:anywhere}
+.signalDetails dd:last-child{color:var(--accent)}
+.webSite .callbackLocation{margin-top:14px;font-family:var(--mono)}
+.callbackTools{margin:7px 0;flex-wrap:wrap}
+.webSite .callbackPreview{max-height:18rem;overflow:auto}
+.webSite .callbackPreview[hidden]{display:none}
 @media(max-width:570px){.webMap #levels{padding-block:4px;gap:3px}.webPicker{flex:1 1 155px}.webMap #levels .level{min-height:28px}}
 @media(max-width:570px){
  .webMap.list .node{display:grid;grid-template-columns:20px 1fr 16px;gap:4px 10px}
@@ -201,3 +216,50 @@ body:has(.netMap) footer:before{content:'.NET · Static declarations'}
 .netMap .card.web .node code{overflow-wrap:anywhere}
 .netMap .card.unknown .node code{color:var(--focus)}
 .netMap .bundle.webLink{max-width:100px}
+
+/* Role labels live inside the measured button, independent of authored tint. */
+.map .card:is(.function,.method,.class) .node{padding-block:7px}
+.map .card:is(.function,.method,.class) .symbol{gap:1px}
+.startupPicker{color:var(--ink);font:inherit;font-size:13px;background:var(--bar);border:1px solid var(--edge);border-radius:6px;min-height:32px;padding:4px 8px}
+.nodeRole{display:flex;align-items:center;gap:6px;font:600 12px/1.4 'Segoe UI',system-ui,sans-serif;color:var(--file)}
+.nodeRole:before{content:"";display:inline-block;width:18px;height:12px;border:1.5px solid;border-radius:6px;box-sizing:border-box;flex:none}
+[data-role="method"] .nodeRole:before{border-right:0;border-radius:0;width:9px;border-left-width:3px}
+[data-role="class"] .nodeRole:before{border-radius:1px;border-top:5px double}
+[data-role="signal"] .nodeRole:before{background:currentColor;clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%)}
+[data-role="emitter"] .nodeRole:before{border-radius:0 50% 50% 0;border-right:5px double}
+[data-role="listener"] .nodeRole:before{border-radius:50% 0 0 50%;border-left:5px double}
+[data-role="handler"] .nodeRole:before{background:currentColor;clip-path:polygon(0 0,100% 0,100% 100%,0 100%,30% 50%)}
+[data-role$="request"] .nodeRole:before{background:currentColor;clip-path:polygon(0 0,70% 0,100% 50%,70% 100%,0 100%)}
+[data-role="server request"] .nodeRole:before{box-shadow:inset 4px 0 var(--card)}
+[data-role]:is([data-role=emitter],[data-role=listener],[data-role=signal]) .nodeRole{color:var(--accent)}
+.roleSample{display:grid;grid-template-columns:minmax(120px,30%) 1fr;gap:10px;padding:12px 0;border-bottom:1px solid var(--line)}
+.map .tile[data-shape=function]{border-radius:16px}
+.node[data-role=function] .nodeRole:before{content:none}
+.map .tile[data-shape]>.node:not(:last-child){border-bottom-left-radius:0;border-bottom-right-radius:0}
+.map .tile[data-shape]>.moreCalls:last-child{border-radius:inherit;border-top-left-radius:0;border-top-right-radius:0}
+.map .tile[data-shape=class]{border-radius:3px}
+.map [data-role=class] .nodeRole{border-bottom:1px solid var(--wire);padding-bottom:4px}
+.map [data-role=method] .symbol{border-inline-start:3px double var(--file);padding-inline-start:8px}
+.map .tile[data-shape=emitter]{border-radius:5px 28px 28px 5px}
+.map .tile[data-shape=listener]{border-radius:28px 5px 5px 28px}
+.map .tile[data-shape=handler]{border-right:5px double var(--file)}
+.map .tile[data-shape="server request"]{border-left:5px double var(--file)}
+.map .tile[data-shape$=request] .node{padding-right:27px}
+.map .tile[data-shape$=request]:after,.map .tile[data-shape=handler]:after{content:"";position:absolute;top:calc(50% - 7px);width:12px;height:12px;transform:rotate(45deg);border-top:2px solid var(--file);border-right:2px solid var(--file);right:10px;pointer-events:none}
+.map .tile[data-shape=handler]:after{left:2px}
+.map .tile[data-shape=signal]{border-radius:22px;border-inline:4px double var(--accent)}
+@media(forced-colors:active){.nodeRole:before{background:ButtonText;forced-color-adjust:none}}
+.signalPorts{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px;padding:4px}
+.signalPorts button{font-size:12px;padding:4px 6px;min-height:32px}
+.systemGroups details,.systemSites details{border-bottom:1px solid var(--line);padding:6px 0;overflow-wrap:anywhere}
+.systemGroups summary,.systemSites summary{cursor:pointer;padding:9px 3px}
+.systemSites details>*:not(summary),.systemEditor:not(:empty){display:block;padding:6px;overflow-wrap:anywhere}
+.systemGroups .entry{width:100%;text-align:left;overflow-wrap:anywhere}
+.systemEditor:not(:empty){display:grid;gap:8px;grid-template-columns:minmax(0,1fr);background:var(--bar)}
+.systemEditor select{max-width:100%}
+[data-role="browser storage"] .nodeRole:before{border-radius:50% / 25%;border-bottom:4px double}
+[data-role="state binding"] .nodeRole:before{border-radius:2px;border-inline:4px double}
+[data-role="local value"] .nodeRole:before{width:10px;height:10px;border-radius:1px;transform:rotate(45deg);margin-inline:3px}
+.map .compact .nodeRole{font-size:11px;line-height:1.35;overflow-wrap:anywhere}
+.map .compact .nodeRole:before{flex-shrink:0}
+.map .webLink{overflow-wrap:anywhere}

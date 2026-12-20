@@ -26,7 +26,9 @@ const values=process.argv[3]==='--values'
 const adapters=process.argv[3]==='--adapters'
 const studio=process.argv[3]==='--studio'
 const godot=process.argv[3]==='--godot'
-if(godot)(await import('./godot-browser.mjs')).fixture(root)
+const performanceRun=process.argv[3]==='--performance'
+if(performanceRun)(await import('./performance-browser.mjs')).fixture(root)
+else if(godot)(await import('./godot-browser.mjs')).fixture(root)
 else if(adapters)(await import('./adapters-browser.mjs')).fixture(root)
 else if(values)(await import('./values-browser.mjs')).fixture(root)
 else if(replay)(await import('./replay-browser.mjs')).fixture(root)
@@ -58,7 +60,7 @@ function launch(){
    child.stdin.write(JSON.stringify({jsonrpc:'2.0',...notify?{}:{id},method,params})+'\n')
    if(notify)return
    return new Promise((ok,no)=>{
-     const timer=setTimeout(()=>no(Error('No MCP response to '+method)),10000)
+     const timer=setTimeout(()=>no(Error('No MCP response to '+method)),method==='initialize'?30000:10000)
      pending.set(id,m=>{clearTimeout(timer);m.error?no(Error(m.error.message)):ok(m.result)})
    })
  }
@@ -124,7 +126,11 @@ try{
  else execFileSync(python,['-B','-m','flowpilot_core.bundle',root,dest])
  data=await start()
  browser=await pw.chromium.launch({channel:process.env.STUDY_BROWSER||'msedge',headless:true})
- if(godot){
+ if(performanceRun){
+  const {measure}=await import('./performance-browser.mjs')
+  const paths=[process.cwd(),join(homedir(),'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules')]
+  await measure(app,browser.version(),require(require.resolve('playwright/package.json',{paths})).version)
+ }else if(godot){
   const {testGodot}=await import('./godot-browser.mjs')
   await testGodot(app,root,messages,async target=>{
    data.open=await server.rpc('tools/call',{name:'open_map',arguments:{workspace:root,command:'open',target}})

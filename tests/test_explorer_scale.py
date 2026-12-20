@@ -52,12 +52,31 @@ class MixedProjectTests(unittest.TestCase):
             self.assertTrue(data['partial'])
             self.assertTrue(data['files'])
 
+    def test_modes(self):
+        app=self.app
+        node=app.search('entry.main')['items'][0]
+        row=dict(id=node['id'],name=node['name'],path=node['path'],kind=node['kind'],fact='test')
+        before=app.project.read()
+        for mode in ('Architecture','Explanation','Investigation','Creative Review'):
+            data=app.descriptions('preview',nodes=[row],review=mode)
+            ticket=data['ticket']
+            evidence=json.loads(data['message'].split('\n',1)[1])
+            ref=evidence['nodes'][0]['citation']
+            response=dict(ticket=ticket,captions=['['+ref+'] Test'],tour='',layout='group',hypothesis='idea')
+            app.descriptions('authorize',ticket=ticket)
+            app.descriptions('stage',ticket=ticket,response=response)
+            app.descriptions('discard',ticket=ticket)
+            with self.assertRaises(MapError):
+                app.descriptions('apply',ticket=ticket)
+        self.assertEqual(before,app.project.read())
+
     def test_reviewed_descriptions(self):
         app = self.app
         node = app.search('entry.main')['items'][0]
         row = dict(id=node['id'], name=node['name'], path=node['path'], kind=node['kind'], fact='test')
         def preview():
-            data = app.descriptions('preview', nodes=[row])
+            data = app.descriptions('preview', nodes=[row], excerpts=True)
+            self.ref=json.loads(data['message'][data['message'].index('{'):])['nodes'][0]['citation']
             self.assertIn('return 42', data['message'])
             return data['ticket']
         ticket = preview()
@@ -67,8 +86,8 @@ class MixedProjectTests(unittest.TestCase):
         for bad in [[], ['x'*101], ['one', 'two'], ['']]:
             with self.assertRaisesRegex(MapError, 'invalid_text'):
                 app.propose_node_descriptions(ticket, bad)
-        app.propose_node_descriptions(ticket, ['Returns 42'])
-        self.assertEqual(app.descriptions('check', ticket=ticket)['descriptions'], ['Returns 42'])
+        app.propose_node_descriptions(ticket, [f'[{self.ref}] Returns 42'])
+        self.assertEqual(app.descriptions('check', ticket=ticket)['descriptions'], [f'[{self.ref}] Returns 42'])
         self.assertNotIn('Returns 42', json.dumps(app.project.read()))
         with self.assertRaisesRegex(MapError, 'expired_request'):
             app.propose_node_descriptions(ticket, ['replay'])

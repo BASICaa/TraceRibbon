@@ -249,6 +249,24 @@ Restart Codex Desktop. In **Project**, choose **Explore web** or **Explore .NET*
 
 </details>
 
+### Optional Godot recording fixture
+
+From the repository root with Python and Godot 4 installed, run the disposable signal example with an explicit engine path.
+
+```powershell
+python -m flowpilot_core.godot_probe --engine "C:\path\to\godot.exe" --record --output signal.json
+```
+
+Open **Runs → Open fixture recording** and choose the new JSON. The headless example creates two listeners, disconnects one, emits a deferred signal, frees the scene and changes the active scene. Only a recorded delivery identifies a receiver. This prototype does not instrument your game. Without a recording the map stays static. Delete the JSON when finished.
+
+### Optional HTTP fixture
+
+With Node, Playwright and Edge available, run `python -m flowpilot_core.http_probe --record --output requests.json` from the repository root. Open it through **Runs → Open fixture recording**. Ctrl+C cancels the command. The disposable loopback example makes concurrent requests, retries a failure, follows a fixture redirect and times out. It records numeric track IDs and parent links, excluding bodies, URLs, credentials and headers. Uncorrelated requests stay separate. No recorder is required to browse static routes. Delete the JSON when finished.
+
+### Playback controls
+
+Use **Play** for paced replay or tap **Next event** once. Hold the button or Space to keep stepping and release to stop. Scrub or step backward without rerunning code. Playback pauses at a recording gap. Reduced motion uses discrete steps. Imported fixture events show explicit parent links only. They do not carry value samples. Python comparisons use the first supported difference between observed values.
+
 ## Privacy and execution
 
 - **Mapping** reads source without executing it. The unencrypted `.flowpilot/` directory stores project data. Keep it out of version control and shared archives.

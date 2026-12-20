@@ -56,7 +56,7 @@ const graphView=(()=>{
   }else if(link?.sites&&kind==='unresolved'){
    const site=link.sites[0]
    edge.site=[link.source,link.target,current?.args?.revision,site.path,site.line,site.verb,site.detail,site.code]
-   edge.location=site.path+' · L'+site.line+' · unresolved'
+   edge.location=site.path+' · L'+site.line+' · '+(site.status||'unresolved')
   }
   if(link?.sites){
    const badge=button(link.label,()=>webEvidence(link),'bundle webLink')
@@ -80,6 +80,10 @@ const graphView=(()=>{
    const name=el('code')
    const info=el('span','symbol')
    let location=s.traceLocation||subtitle(s)
+   if(s.kind==='web'&&isGodot()&&s.path&&s.path.split('/').pop()===s.name){
+    const folder=s.path.slice(0,-s.name.length).replace(/\/$/,'')
+    location=s.type+(folder?' · '+folder:'')
+   }
    if(s.kind==='module'&&s.size==null&&!s.traceSelect){
     const count=links.filter(link=>link.kind==='defines'&&link.source===s.id).length
     location=count?count+(count===1?' symbol shown':' symbols shown'):'Python file'
@@ -100,8 +104,10 @@ const graphView=(()=>{
    if(s.unresolved)card.classList.add('unknown')
    b.title=s.kind==='web'?s.name+' · '+location:s.name+' · '+s.connections+' call sites'
    info.append(name,el('small','location',location))
+   const role=annotateRole(s,b,info)
+   if(role)card.dataset.shape=b.dataset.role
    caption(info,s,links)
-   b.setAttribute('aria-label',(s.kind==='module'?'File':s.kind)+' '+name.textContent+', '+location)
+   b.setAttribute('aria-label',(role||(s.kind==='module'?'File':s.kind))+' '+name.textContent+', '+location)
    if(s.traceSelect){
     b.title=s.name+' · '+location
     b.removeAttribute('aria-expanded')
@@ -109,17 +115,29 @@ const graphView=(()=>{
    }else areaNode(b,s)
    b.append(symbolIcon(s),info)
    card.append(b)
+   if(s.anchor&&s.type==='signal')signalPorts(card)
    if(s.anchor)card.classList.add('anchor')
    if(map.pins.some(p=>p.id===s.id&&p.status==='current'))b.append(icon('pin'))
    if(s.branches)card.append(branchButton(s))
    scene.append(card)
    index.set(s.id,tile(card))
   }
-  for(const e of links)connect(index.get(e.source),index.get(e.target),e.kind,e)
+  const wires=new Map()
+  for(const e of links){
+   if(!e.sites){connect(index.get(e.source),index.get(e.target),e.kind,e);continue}
+   const k=JSON.stringify([e.source,e.target,e.status])
+   if(!wires.has(k))wires.set(k,{...e,relations:1})
+   else{
+    const wire=wires.get(k)
+    wire.label=String(++wire.relations)+' roles'
+   }
+  }
+  for(const e of wires.values())connect(index.get(e.source),index.get(e.target),e.kind,e)
  }
  function neighborhood(data,graph){
   scene.append(graph)
   selectedNode=tile(graph.querySelector('.open'))
+  if(map.layoutConflicts?.[data.item?.id])selectedNode.identity=data.item.id
   const branches=[...graph.querySelector('.connections').children]
   data.links.forEach((link,i)=>{
    const peer=tile(branches[i],!!link.peer)
@@ -185,7 +203,7 @@ const graphView=(()=>{
   svg=svgEl('svg',{class:'wires','aria-hidden':'true'})
   const defs=svgEl('defs',{})
   for(const [id,d] of [['arrow','M0 0L10 5 0 10Z'],['dot','M5 1.65a3.35 3.35 0 1 1 0 6.7a3.35 3.35 0 1 1 0-6.7']]){
-   const marker=svgEl('marker',{id,markerWidth:10,markerHeight:10,refX:id==='dot'?5:10,refY:5,
+   const marker=svgEl('marker',{id,markerWidth:10,markerHeight:10,refX:id==='dot'?5:12,refY:5,
     markerUnits:'userSpaceOnUse',orient:'auto-start-reverse'})
    marker.append(svgEl('path',{d,fill:'context-stroke'}));defs.append(marker)
   }
@@ -199,6 +217,31 @@ const graphView=(()=>{
    svg.append(e.hit)
   }
   scene.prepend(svg)
+ }
+ // Spread dense Godot neighborhoods over both sides of the focused node.
+ // Keep edge direction and reserve a separate port for each relationship.
+ function sceneFan(center){
+  const peers=nodes.filter(n=>n!==center)
+  const split=Math.ceil(peers.length/2)
+  const sides=[peers.slice(0,split),peers.slice(split)]
+  const gap=22,col=Math.max(...nodes.map(n=>n.w))+148
+  const heights=sides.map(side=>side.reduce((sum,n)=>sum+n.h+gap,-gap))
+  const h=Math.max(center.h,...heights)
+  center.x=col+24;center.y=24+(h-center.h)/2
+  const ports=new Map()
+  sides.forEach((side,i)=>{
+   let y=24+(h-heights[i])/2
+   side.forEach((n,j)=>{
+    n.x=24+i*col*2;n.y=y;y+=n.h+gap
+    ports.set(n,[center.x+i*center.w,center.y+center.h*(j+1)/(side.length+1),n.x+(1-i)*n.w,n.y+n.h/2])
+   })
+  })
+  return e=>{
+   const outgoing=e.from===center
+   const [x,y,u,v]=ports.get(outgoing?e.to:e.from),m=(x+u)/2
+   return outgoing?'M'+x+','+y+' C'+m+','+y+' '+m+','+v+' '+u+','+v:
+    'M'+u+','+v+' C'+m+','+v+' '+m+','+y+' '+x+','+y
+  }
  }
  function layout(preview=false){
   if(!nodes.length)return
@@ -264,9 +307,11 @@ const graphView=(()=>{
   }
   depth+=margin-gap;breadth+=rail+22
   width=vertical?breadth:depth;height=vertical?depth:breadth
+  const center=orientation==='auto'&&isGodot()&&!compact&&nodes.length>=6&&nodes.find(n=>n.el.classList.contains('anchor'))
+  const fan=center&&edges.length===nodes.length-1&&edges.every(e=>(e.from===center)!==(e.to===center))?sceneFan(center):null
   const custom=arranger.apply(nodes,selectedNode)
-  const route=custom?canvasRouter(nodes):null
-  if(custom){
+  const route=custom?canvasRouter(nodes):fan
+  if(route){
    width=Math.max(...nodes.map(n=>n.x+n.w))+32
    height=Math.max(...nodes.map(n=>n.y+n.h))+32
   }
@@ -314,13 +359,14 @@ const graphView=(()=>{
   const taken=[]
   for(const {badge,line} of edges){
    if(!badge)continue
-   const span=line.getTotalLength(),pad=badge.classList.contains('webLink')?46:22
+   badge.hidden=false
+   const span=line.getTotalLength(),pad=badge.offsetWidth/2+4,half=badge.offsetHeight/2+4
    const p=[.5,.36,.64,.22,.78].map(t=>line.getPointAtLength(span*t)).find(({x,y})=>
-    nodes.every(n=>x<n.x-pad||x>n.x+n.w+pad||y<n.y-16||y>n.y+n.h+16)
-    && taken.every(t=>Math.abs(t.x-x)>pad*2+2||Math.abs(t.y-y)>32))
+    nodes.every(n=>x<n.x-pad||x>n.x+n.w+pad||y<n.y-half||y>n.y+n.h+half)
+    && taken.every(t=>Math.abs(t.x-x)>pad+t.pad||Math.abs(t.y-y)>half+t.half))
    badge.hidden=!p
    if(p){
-    taken.push({x:p.x,y:p.y,pad});badge.style.left=p.x+'px';badge.style.top=p.y+'px'
+    taken.push({x:p.x,y:p.y,pad,half});badge.style.left=p.x+'px';badge.style.top=p.y+'px'
    }
   }
   // Evidence badges have first choice. If a route is too tight the full

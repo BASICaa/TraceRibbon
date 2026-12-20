@@ -115,7 +115,7 @@ async function session(cancel){
    await $('#body pre').filter({hasText:'/traceribbon:arrange'}).waitFor()
    await $('#actions button').first().click()
    await $('#arrange').click()
-   await $('#results .node').filter({hasText:'Light.tscn'}).first().click()
+   await $('#results .node code').filter({hasText:/^Light\.tscn$/}).first().click()
    await $('#context strong').filter({hasText:'Light.tscn'}).waitFor()
    for(const name of ['Light.tscn','switch.gd']){
     const file=join(root,name)

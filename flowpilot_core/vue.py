@@ -50,7 +50,7 @@ def parse(raw):
                 blocks.append((tag, block))
             if len(blocks) > 16:
                 return None
-    return root, templates, blocks
+    return root, tuple(templates), tuple(blocks)
 
 
 def index_component(graph, path, raw, parsed):
@@ -76,6 +76,7 @@ def index_component(graph, path, raw, parsed):
             if tag.type not in ("start_tag", "self_closing_tag"):
                 continue
             name = text(tag.named_children[0])
+            control = graph.control(component,tag,name)
             if name == "component":
                 graph.ref(component, tag, "renders", "dynamic", "", "Dynamic component")
             elif name[:1].isupper() or "-" in name:
@@ -90,7 +91,7 @@ def index_component(graph, path, raw, parsed):
                 elif prop.startswith(("@", "v-on:")):
                     match = re.fullmatch(r"([a-zA-Z_$][\w$]*)(?:\(\s*\))?", value.strip())
                     event = prop.split(".")[0]
-                    graph.ref(component, attr, "handles", "binding", match[1] if match else "",
+                    graph.ref(control, attr, "handles", "binding", match[1] if match else "",
                               event if re.fullmatch(r"(?:@|v-on:)[\w:-]{1,48}", event) else "Dynamic event")
                 elif name == "img" and prop == "src":
                     graph.ref(component, attr, "shows", "image", value)

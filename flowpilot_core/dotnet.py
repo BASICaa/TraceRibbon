@@ -4,16 +4,17 @@ import posixpath
 import re
 from xml.parsers import expat
 
-from .web import WebIndex, _parsers, field, text
+from .web import WebIndex, _parsers, field, text, walk
 
 TYPES = {"class_declaration": "class", "interface_declaration": "interface",
          "record_declaration": "record", "struct_declaration": "struct", "enum_declaration": "enum"}
 SOLUTION = re.compile(r'^\s*Project\("[^"]+"\)\s*=\s*"[^"]+",\s*"([^"]+\.csproj)"', re.I)
 
 
-def project_xml(raw):
+def project_xml(raw, *, runnable=False):
     parser = expat.ParserCreate()
     stack, refs, output = [], [], []
+    frameworks = []
     sdk, implicit = "", False
 
     def reject(*args):
@@ -28,6 +29,8 @@ def project_xml(raw):
             implicit = bool(sdk)
         conditional = bool(attrs.get("Condition")) or bool(stack and stack[-1][1])
         stack.append((name, conditional))
+        if name in ("TargetFramework", "TargetFrameworks"):
+            frameworks.append(";")
         if name == "OutputType" and (conditional or len(stack) != 3):
             output.append("?")
         if name == "ProjectReference":
@@ -40,6 +43,8 @@ def project_xml(raw):
     def content(data):
         if stack and stack[-1][0] == "OutputType" and not stack[-1][1]:
             output.append(data)
+        if stack and stack[-1][0] in ("TargetFramework", "TargetFrameworks") and not stack[-1][1] and len(stack)==3:
+            frameworks.append(data)
 
     parser.StartDoctypeDeclHandler = reject
     parser.StartElementHandler = start
@@ -47,8 +52,12 @@ def project_xml(raw):
     parser.EndElementHandler = lambda _: stack.pop()
     parser.Parse(raw, True)
     kind = "".join(output).strip().lower()
+    startup = kind in ("exe", "winexe") or (not kind and sdk == "Microsoft.NET.Sdk.Web")
+    if runnable:
+        return startup
     library = kind == "library" or (sdk == "Microsoft.NET.Sdk" and not kind)
-    return ("class library" if library else "project"), refs, implicit
+    return ("class library" if library else "project"), tuple(refs), implicit, startup, tuple(
+        f.strip() for f in "".join(frameworks).split(";") if re.fullmatch(r"net[\w.-]{1,60}", f.strip()))
 
 
 def local_project(path, spec):
@@ -123,16 +132,22 @@ def uses(decl):
 
 
 class DotNetIndex(WebIndex):
-    catalog_types = set(TYPES.values())
+    catalog_types = set(TYPES.values()) | {"method"}
 
     def __init__(self, sources, previous=None):
         super().__init__({})
         projects, refs, allowed = defaultdict(list), {}, defaultdict(set)
         roots, owners = {}, {}
+        self.owners = owners
+        self.alternatives = {}
+        self.semantic = dict(mode="syntax", reason="Roslyn unavailable · syntax only")
+        self.conditional = {p for p,raw in sources.items() if p.lower().endswith(".cs") and
+                            re.search(rb"(?m)^[ \t]*#\s*(if|elif|else)\b",raw.removeprefix(b"\xef\xbb\xbf"))}
         # Prefer solution and project entry points, including in repositories without Python.
         for path in sorted(sources, key=lambda p: (0 if p.lower().endswith(".sln") else
                                                   1 if p.lower().endswith(".csproj") else 2, p)):
             raw = sources[path]
+            startup, frameworks = False, ()
             kind = "file"
             lower = path.lower()
             if lower.endswith(".sln"):
@@ -143,18 +158,26 @@ class DotNetIndex(WebIndex):
                 kind = "project"
                 implicit = False
                 try:
-                    kind, refs[path], implicit = self.cached(previous, path, raw, project_xml)
-                except (ValueError, expat.ExpatError):
+                    kind, refs[path], implicit, startup, frameworks = self.cached(previous, path, raw, project_xml)
+                except (LookupError, ValueError, expat.ExpatError):
                     self.errors.append(path)
                 projects[posixpath.dirname(path)].append((path, implicit))
                 allowed[path].add(path)
             else:
+                if ".cs" not in _parsers(True):
+                    self.unavailable(path,".cs")
+                    continue
                 root = self.cached(previous, path, raw, _parsers(True)[".cs"].parse).root_node
                 if root.has_error:
                     self.errors.append(path)
                 else:
                     roots[path] = root
             self.files[path] = self.add(path, None, kind, posixpath.basename(path))
+
+            if lower.endswith(".csproj"):
+                self.nodes[self.files[path]].update(startup=startup, frameworks=frameworks)
+            if path in self.conditional:
+                self.nodes[self.files[path]]["conditional"] = True
 
         for path, links in refs.items():
             for line, spec in links:
@@ -192,6 +215,7 @@ class DotNetIndex(WebIndex):
                 kind = TYPES[decl.type]
                 key = self.add(path, decl, kind, name)
                 self.nodes[key]["namespace"] = ns
+                self.nodes[key]["_scope"] = [ns, arity(decl, "type_parameter_list")]
                 full = ".".join(filter(None, (ns, name)))
                 symbols[full, arity(decl, "type_parameter_list")].append((owners[path], key))
                 self.ref(self.files[path], decl, "declares", "node", key)
@@ -209,9 +233,17 @@ class DotNetIndex(WebIndex):
                 found = matches(ns)
                 if not found:
                     found = {item for prefix in imports for item in matches(prefix)}
+                    parent = ns
+                    while "." in parent:
+                        parent = parent.rsplit(".",1)[0]
+                        enclosing = matches(parent)
+                        if enclosing:
+                            found.update(enclosing)
+                            break
                 if not found:
                     found = matches("")
-                target = next(iter(found)) if len(found) == 1 else None
+                conditional = path in self.conditional or any(self.nodes[k]["path"] in self.conditional for k in found)
+                target = next(iter(found)) if len(found) == 1 and not conditional else None
                 if verb == "base":
                     verb = "inherits"
                     if target and self.nodes[target]["type"] == "interface" and self.nodes[key]["type"] != "interface":
@@ -219,4 +251,74 @@ class DotNetIndex(WebIndex):
                     if not target:
                         verb = "base type"
                 detail = "" if target else ("Ambiguous · " if found else "Unresolved · ")+name[:100]
+                if conditional:
+                    detail = "Unsupported · conditional compilation"
+                if found and not target:
+                    self.alternatives[len(self.refs)] = sorted(found)[:20]
                 self.ref(key, node, verb, "node", target, detail)
+        self.index_methods(pending)
+
+    def index_methods(self, pending):
+        groups, members, work = defaultdict(list), defaultdict(list), []
+        for key, path, ns, _, decl in pending:
+            owner = self.owners[path]
+            group = (owner or path, ns, text(field(decl,"name")), arity(decl,"type_parameter_list"))
+            groups[group].append(any(c.type=="modifier" and text(c)=="partial" for c in decl.named_children))
+            body = field(decl,"body")
+            if not body:
+                continue
+            for method in body.named_children:
+                if method.type != "method_declaration":
+                    continue
+                name = text(field(method,"name"))
+                count = arity(method,"type_parameter_list")
+                params = field(method,"parameters")
+                types = tuple(text(field(p,"type")) for p in params.named_children if p.type=="parameter")
+                mid = self.add(path, method, "method", name)
+                self.parent[mid] = key
+                self.nodes[mid].update(namespace=ns, signature=name+"("+", ".join(types)+")",
+                                       column=method.start_point.column, _scope=[count,types])
+                self.ref(key,method,"declares","node",mid)
+                simple = not re.search(rb"\b(ref|out|in|params)\b|=", params.text)
+                if any(c.type=="explicit_interface_specifier" for c in method.named_children):
+                    continue
+                members[group,name].append((mid,count,types,simple))
+                work.append((mid,group,path,method))
+
+        for mid,group,path,method in work:
+            nodes = list(walk(method))
+            shadow = {text(field(n,"name")) for n in nodes if n.type in (
+                "local_function_statement","variable_declarator","parameter")}
+            shadow.update(text(n) for n in nodes if n.type=="implicit_parameter")
+            for call in nodes:
+                if call.type!="invocation_expression":
+                    continue
+                fn = field(call,"function")
+                explicit = fn.type=="member_access_expression" and fn.text.startswith(b"this.")
+                if explicit:
+                    fn = field(fn,"name")
+                name = text(fn.named_children[0]) if fn.type=="generic_name" else text(fn)
+                options = members.get((group,name), ())
+                args = [n for n in field(call,"arguments").named_children if n.type=="argument"]
+                literals = []
+                for arg in args:
+                    literal = arg.named_children[0] if arg.named_child_count==1 else None
+                    kind = {"string_literal":"string","boolean_literal":"bool"}.get(literal.type) if literal else None
+                    if literal and literal.type=="integer_literal" and re.fullmatch(rb"[0-9]{1,9}",arg.text):
+                        kind = "int"
+                    literals.append(kind)
+                count = arity(fn,"type_argument_list")
+                matches = [k for k,a,t,simple in options if simple and count==a and
+                           t==tuple(literals)]
+                conditional = path in self.conditional or any(self.nodes[k]["path"] in self.conditional for k,*_ in options)
+                valid = (len(groups[group])==1 or all(groups[group])) and (explicit or name not in shadow)
+                target = matches[0] if valid and not conditional and len(matches)==1 else None
+                detail = ""
+                if not target:
+                    detail = ("Unsupported · conditional compilation" if conditional else
+                              "Ambiguous overload" if options else "Unresolved invocation")
+                    if options:
+                        self.alternatives[len(self.refs)] = [o[0] for o in options[:20]]
+                from .effects import guards
+                self.effects.guards[len(self.refs)] = guards(call)
+                self.ref(mid,call,"calls","node",target,detail)

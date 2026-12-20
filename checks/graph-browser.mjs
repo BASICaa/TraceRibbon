@@ -43,6 +43,12 @@ export async function testGraph(app){
   await geometry($,7)
   assert.equal(await $('.wire.calls').count(),2)
   assert.equal(await $('.wire.defines').count(),5)
+  const fn=$('.tile[data-shape=function] > .node').first()
+  await fn.hover()
+  const corners=await fn.evaluate(b=>[getComputedStyle(b.parentElement).borderTopLeftRadius,
+   getComputedStyle(b).borderTopLeftRadius,getComputedStyle(b.querySelector('.nodeRole'),':before').content])
+  assert.equal(corners[0],corners[1])
+  assert.equal(corners[2],'none')
   const start=await percent()
   await click('Zoom in')
   assert.ok(await percent()>start)

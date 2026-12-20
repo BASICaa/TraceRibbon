@@ -149,7 +149,7 @@ def visits(session, app, run_id):
         if plan["target"]["id"] != target["id"]:
             continue
         for i, event in enumerate(run["events"]):
-            if event["kind"] != "call" or event["symbol"] != target["id"]:
+            if event.get("gap") or event["kind"] != "call" or event["symbol"] != target["id"]:
                 continue
             caller = run["events"][i-1] if i and event["parent"] == run["events"][i-1]["invocation"] else None
             entries.append(dict(key=run["id"]+"."+str(i), latest=record is latest, entry=run["entry"],
@@ -166,7 +166,7 @@ def sequence(record, frame):
     plan = record["policy"]
     steps = []
     for i, event in enumerate(record["run"]["events"]):
-        if event["frame"] != frame:
+        if event["frame"] != frame or event.get("gap"):
             continue
         kind, line = event["kind"], event["line"]
         sample = record["samples"].get(i)
