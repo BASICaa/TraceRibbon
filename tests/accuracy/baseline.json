@@ -1,0 +1,482 @@
+{
+  "discovery": {
+    "bus": [],
+    "callback": [],
+    "default_items": [
+      "build"
+    ],
+    "focus": "Main.tscn",
+    "invalid": 1,
+    "launch": null,
+    "omitted": 1,
+    "python": 1,
+    "repeat": true,
+    "routes": []
+  },
+  "oracle": "19e6eabfe397610aaedc184c7b0b4c38988cb1d880cca7d5b34762fc89f05868",
+  "ordering": [
+    [
+      "web",
+      0,
+      true,
+      1
+    ],
+    [
+      "dotnet",
+      0,
+      true,
+      1
+    ],
+    [
+      "web",
+      1,
+      true,
+      1
+    ],
+    [
+      "dotnet",
+      1,
+      true,
+      1
+    ],
+    [
+      "web",
+      2,
+      true,
+      1
+    ],
+    [
+      "dotnet",
+      2,
+      true,
+      1
+    ],
+    [
+      "web",
+      3,
+      true,
+      1
+    ],
+    [
+      "dotnet",
+      3,
+      true,
+      1
+    ],
+    [
+      "web",
+      4,
+      true,
+      1
+    ],
+    [
+      "dotnet",
+      4,
+      true,
+      1
+    ],
+    [
+      "web",
+      5,
+      true,
+      1
+    ],
+    [
+      "dotnet",
+      5,
+      true,
+      1
+    ],
+    [
+      "web",
+      6,
+      true,
+      1
+    ],
+    [
+      "dotnet",
+      6,
+      true,
+      1
+    ],
+    [
+      "web",
+      7,
+      true,
+      1
+    ],
+    [
+      "dotnet",
+      7,
+      true,
+      2
+    ],
+    [
+      "web",
+      8,
+      true,
+      2
+    ],
+    [
+      "dotnet",
+      8,
+      true,
+      2
+    ],
+    [
+      "web",
+      9,
+      true,
+      2
+    ],
+    [
+      "dotnet",
+      9,
+      true,
+      2
+    ],
+    [
+      "web",
+      10,
+      true,
+      2
+    ],
+    [
+      "dotnet",
+      10,
+      true,
+      2
+    ],
+    [
+      "web",
+      11,
+      true,
+      2
+    ],
+    [
+      "dotnet",
+      11,
+      true,
+      2
+    ],
+    [
+      "web",
+      12,
+      true,
+      2
+    ],
+    [
+      "dotnet",
+      12,
+      true,
+      2
+    ],
+    [
+      "web",
+      13,
+      true,
+      2
+    ],
+    [
+      "dotnet",
+      13,
+      true,
+      2
+    ],
+    [
+      "web",
+      14,
+      true,
+      2
+    ],
+    [
+      "dotnet",
+      14,
+      true,
+      2
+    ],
+    [
+      "web",
+      15,
+      true,
+      2
+    ],
+    [
+      "dotnet",
+      15,
+      true,
+      3
+    ],
+    [
+      "web",
+      16,
+      true,
+      3
+    ],
+    [
+      "dotnet",
+      16,
+      true,
+      3
+    ]
+  ],
+  "reversed_order": [
+    [
+      "web",
+      0,
+      true,
+      1
+    ],
+    [
+      "dotnet",
+      0,
+      true,
+      1
+    ],
+    [
+      "web",
+      1,
+      true,
+      1
+    ],
+    [
+      "dotnet",
+      1,
+      true,
+      1
+    ],
+    [
+      "web",
+      2,
+      true,
+      1
+    ],
+    [
+      "dotnet",
+      2,
+      true,
+      1
+    ],
+    [
+      "web",
+      3,
+      true,
+      1
+    ],
+    [
+      "dotnet",
+      3,
+      true,
+      1
+    ],
+    [
+      "web",
+      4,
+      true,
+      1
+    ],
+    [
+      "dotnet",
+      4,
+      true,
+      1
+    ],
+    [
+      "web",
+      5,
+      true,
+      1
+    ],
+    [
+      "dotnet",
+      5,
+      true,
+      1
+    ],
+    [
+      "web",
+      6,
+      true,
+      1
+    ],
+    [
+      "dotnet",
+      6,
+      true,
+      1
+    ],
+    [
+      "web",
+      7,
+      true,
+      1
+    ],
+    [
+      "dotnet",
+      7,
+      true,
+      2
+    ],
+    [
+      "web",
+      8,
+      true,
+      2
+    ],
+    [
+      "dotnet",
+      8,
+      true,
+      2
+    ],
+    [
+      "web",
+      9,
+      true,
+      2
+    ],
+    [
+      "dotnet",
+      9,
+      true,
+      2
+    ],
+    [
+      "web",
+      10,
+      true,
+      2
+    ],
+    [
+      "dotnet",
+      10,
+      true,
+      2
+    ],
+    [
+      "web",
+      11,
+      true,
+      2
+    ],
+    [
+      "dotnet",
+      11,
+      true,
+      2
+    ],
+    [
+      "web",
+      12,
+      true,
+      2
+    ],
+    [
+      "dotnet",
+      12,
+      true,
+      2
+    ],
+    [
+      "web",
+      13,
+      true,
+      2
+    ],
+    [
+      "dotnet",
+      13,
+      true,
+      2
+    ],
+    [
+      "web",
+      14,
+      true,
+      2
+    ],
+    [
+      "dotnet",
+      14,
+      true,
+      2
+    ],
+    [
+      "web",
+      15,
+      true,
+      2
+    ],
+    [
+      "dotnet",
+      15,
+      true,
+      3
+    ],
+    [
+      "web",
+      16,
+      true,
+      3
+    ],
+    [
+      "dotnet",
+      16,
+      true,
+      3
+    ]
+  ],
+  "schema": 1,
+  "scores": {
+    "dotnet/inherits": {
+      "asserted": 2,
+      "correct": 2,
+      "eligible": 2,
+      "explained": 2,
+      "extracted": 3,
+      "precision": 1,
+      "recall": 1,
+      "sites": 3,
+      "visible": 0
+    },
+    "godot/calls": {
+      "asserted": 2,
+      "correct": 2,
+      "eligible": 2,
+      "explained": 2,
+      "extracted": 2,
+      "precision": 1,
+      "recall": 1,
+      "sites": 3,
+      "visible": 0
+    },
+    "python/calls": {
+      "asserted": 1,
+      "correct": 1,
+      "eligible": 2,
+      "explained": 3,
+      "extracted": 3,
+      "precision": 1,
+      "recall": 0.5,
+      "sites": 3,
+      "visible": 0
+    },
+    "web/calls": {
+      "asserted": 2,
+      "correct": 1,
+      "eligible": 2,
+      "explained": 2,
+      "extracted": 3,
+      "precision": 0.5,
+      "recall": 0.5,
+      "sites": 3,
+      "visible": 0
+    }
+  },
+  "stable": {
+    "dotnet": false,
+    "godot": false,
+    "python": true,
+    "web": false
+  }
+}

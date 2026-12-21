@@ -87,6 +87,8 @@ raise ValueError('PRIVATE_MARKER')
         self.assertEqual(run['state'], 'failed', run)
         self.assertEqual(run['failure'], {'path':'entry.py', 'line':9})
         self.assertFalse(run['incomplete'])
+        self.assertEqual(run['timeline']['snapshot'],run['snapshot'])
+        self.assertEqual(run['timeline']['events'][0]['sequence'],1)
         events = run['events']
         calls = [e for e in events if e['kind'] == 'call']
         self.assertEqual([e['parent'] for e in calls], [None, 1, 2, 3, 1])
@@ -99,7 +101,9 @@ raise ValueError('PRIVATE_MARKER')
         clipped = self.finish()
         self.assertEqual(clipped['state'], 'passed')
         self.assertTrue(clipped['incomplete'])
-        self.assertEqual(len(clipped['events']), 500)
+        self.assertEqual(len(clipped['events']), 499)
+        self.assertEqual(len(clipped['timeline']['events']),500)
+        self.assertEqual(clipped['timeline']['events'][-1]['reason'],'limit')
 
     def test_replay_frames_and_stale(self):
         folder = self.root / 'orders' / 'core'
@@ -190,3 +194,77 @@ raise ValueError('PRIVATE_MARKER')
             failed = self.start("pass")
         self.assertEqual(failed['state'], 'start_failed')
         self.assertIsNone(self.app.runs.process)
+
+class RuntimeContract(unittest.TestCase):
+    def test_boundaries(self):
+        from flowpilot_core.runtime import Recording,LIMIT
+        def add(t,seq=1,version='v',path='a.py'):
+            t.append('r',version,seq,'python','call',path,1,visit=seq)
+        t=Recording('r','v',{'a.py':1})
+        add(t)
+        self.assertFalse(t.events)
+        t=Recording('r','v',{'a.py':1},consent=True)
+        t.append('r','v',1,'python','call','a.py',99999)
+        self.assertEqual(t.events[0]['reason'],'span')
+        for args,reason in [((2,),'sequence'),((1,'other'),'revision'),((1,'v','secret'),'span')]:
+            t=Recording('r','v',{'a.py':1},consent=True)
+            add(t,*args)
+            self.assertEqual(t.events[0]['reason'],reason)
+            self.assertNotIn('secret',str(t.export()))
+        t=Recording('r','v',{'a.py':1},consent=True)
+        for i in range(LIMIT+10):
+            add(t,i+1)
+        self.assertEqual(len(t.events),LIMIT)
+        self.assertEqual(t.events[-1]['reason'],'limit')
+        t.forget()
+        add(t)
+        self.assertFalse(t.events)
+
+    def test_replay_boundaries(self):
+        import hashlib
+        from flowpilot_core import runs, http_probe, godot_probe
+        from pathlib import Path
+        js=(Path(__file__).resolve().parents[1]/'explorer/runs.js').read_text(encoding='utf8')
+        source=http_probe.SCRIPT.read_text(encoding='utf8')
+        for script in (source,godot_probe.SCRIPT):
+            self.assertIn(hashlib.sha256(script.encode()).hexdigest(),js)
+            self.assertIn('e.line>'+str(len(script.splitlines())),js)
+        run=dict(id='r',snapshot='s',events=[dict(path='a',line=99999,kind='call',invocation=1)],incomplete=False)
+        runs.finalize_trace(run,{'a':dict(symbols=[],line_count=1)})
+        self.assertFalse(run['events'])
+        self.assertEqual(run['timeline']['events'][0]['reason'],'span')
+        events=[dict(path='a',line=1,kind='call',invocation=i,parent=i-1 if i>1 else None,
+                     symbol=None if i==1 else str(i)) for i in range(1,4)]
+        runs.project_frames(events)
+        run.update(events=events,incomplete=False)
+        runs.finalize_trace(run,{'a':dict(symbols=[],line_count=1)})
+        self.assertEqual([e['kind'] for e in run['timeline']['events']],['gap','gap','call'])
+        self.assertNotIn('edge',events[2])
+        self.assertIsNone(run['timeline']['events'][2]['parent'])
+        rows=[dict(adapter='browser',kind=k,parent=p,correlation=1)
+              for k,p in [('request',None),('response',1),('timeout',1)]]
+        self.assertEqual(http_probe.normalize(rows,source)['events'][-1]['reason'],'identity')
+        rows[1].update(kind='failure',caught=True)
+        event=http_probe.normalize(rows[:2],source)['events'][1]
+        self.assertIn('catch(e)',source.splitlines()[event['line']-1])
+
+    def test_http_tracks(self):
+        from flowpilot_core.runtime import Recording
+        from flowpilot_core.http_probe import capture
+        with self.assertRaises(PermissionError):
+            capture()
+        for correlation in (None,2):
+            t=Recording('r','v',{'fixture':1},consent=True)
+            t.append('r','v',1,'browser','request','fixture',1,correlation=1)
+            t.append('r','v',2,'server','receive','fixture',1,parent=1,correlation=correlation)
+            self.assertEqual(t.events[-1]['reason'],'identity')
+        t=Recording('r','v',{'fixture':1},consent=True)
+        t.append('r','v',1,'browser','request','fixture',1,correlation=1)
+        t.stop()
+        t.append('r','v',2,'server','receive','fixture',1,parent=1,correlation=1)
+        self.assertEqual(len(t.events),1)
+        for kind,track in [('response',None),('retry',1)]:
+            t=Recording('r','v',{'fixture':1},consent=True)
+            t.append('r','v',1,'browser','request','fixture',1,correlation=1)
+            t.append('r','v',2,'browser',kind,'fixture',1,parent=1,correlation=track)
+            self.assertEqual(t.events[-1]['reason'],'identity')

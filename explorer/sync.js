@@ -17,15 +17,11 @@ const stopSync=(()=>{
   await locked(async()=>{
    try{
     const next=await call('refresh')
-    if(view.op==='web')$('query').value=''
-    await load({token,map:next})
-    if(view.op==='web'){
-     await webOpen(view.args.key,null,view.args.offset,view.args.layer)
-     if(current?.op!=='web')await webOpen(null,null,0,view.args.layer)
-    }else if(['inspect','function','browse'].includes(view.op)){
+    await load({token,map:next,keepView:['web','logic'].includes(view.op)})
+    if(['inspect','function','browse'].includes(view.op)){
      await jump(view,false)
     }
-    if(camera&&current?.op===view.op)graphView.restore(camera)
+    if(camera&&current?.op===view.op&&!projection.retired)graphView.restore(camera)
     if(!$('notice').textContent)$('notice').textContent='Updated from local changes.'
    }catch(e){
     retry.hidden=false
@@ -44,7 +40,7 @@ const stopSync=(()=>{
   try{
    if(!idle())return
    const before=map, ticket=epoch
-   const args=current.op==='web'?{layer:current.args.layer}:
+   const args=['web','logic'].includes(current.op)?{layer:current.args.layer}:
     current.args.level==='areas'?{layer:'areas'}:{}
    const result=await canvasHost.action({operation:'sync',version:map.version,token,args})
    if(result.state==='pending')delay=800

@@ -54,8 +54,11 @@ class SyncTests(unittest.TestCase):
         app = self.sessions._sessions[self.opened["token"]]
         app.function_summaries[self.target] = "old"
         app.node_ticket = app.function_ticket = app.pending = {"ticket": "old"}
+        initial = self.path.stat()
         for n in range(11, 16):
             self.path.write_text(f"def price(): return {n}\n")
+            # The simulated 200 ms edits can share a real Windows clock tick.
+            os.utime(self.path, ns=(initial.st_atime_ns, initial.st_mtime_ns + (n - 10) * 200_000_000))
             self.assertEqual(self.poll(.2), "pending")
         self.assertEqual(self.poll(.2), "pending")
         self.assertEqual(self.project.read(), original)

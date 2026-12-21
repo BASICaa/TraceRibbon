@@ -112,6 +112,7 @@
     <span class="callKey">Calls</span><span class="defKey">Defines</span><span class="unresolvedKey" hidden>Unresolved</span>
    </div>
    <div id="mapTools">
+    <button id="roleLegend" aria-haspopup="dialog" aria-label="Map key" title="Map key">Key</button>
     <button id="mapViews" aria-haspopup="dialog" hidden>Views</button>
     <button id="pathGroups" aria-haspopup="dialog" hidden>Paths</button>
     <button id="mapNotes" aria-haspopup="dialog" hidden></button>
@@ -148,10 +149,11 @@
 <footer>
  <span class="sourceKey" data-icon="code">Python<span> · Static map</span></span>
  <span id="stats" role="status">Connecting to __HOST_NAME__…</span>
+ <button id="manageScope" hidden aria-haspopup="dialog">Project scope</button>
  <span class="hint">Drag to pan <span>·</span> Ctrl + scroll to zoom</span>
 </footer>
 <dialog id="dialog" aria-labelledby="heading"><h2 id="heading"></h2><div id="body"></div><p id="feedback" role="status"></p><div class="row" id="actions"></div></dialog>
-<dialog id="progress" aria-labelledby="progressText"><span class="spinner"></span><strong id="progressText" role="status"></strong></dialog>
+<dialog id="progress" aria-labelledby="progressText"><span class="spinner"></span><div><strong id="progressText" role="status"></strong><div id="indexDetails" hidden></div></div><button id="stopIndex" hidden>Cancel indexing</button></dialog>
 <script>
 'use strict'
 const $=id=>document.getElementById(id)
@@ -181,7 +183,7 @@ let outstanding=0
 progress.oncancel=e=>e.preventDefault()
 for(const name of ['pointerdown','click','dblclick','keydown','wheel','submit']){
  window.addEventListener(name,e=>{
-  if(!outstanding)return
+  if(!outstanding||e.target===$('stopIndex'))return
   e.preventDefault();e.stopImmediatePropagation()
  },{capture:true,passive:false})
 }
@@ -200,6 +202,7 @@ async function working(label,fn){
  }
 }
 async function call(operation,args={}){
+ if(operation==='refresh')return indexInBackground('refresh')
  const execute=()=>canvasHost.action({operation,token,version:map?.version||{},args})
  // Live filtering, playback and cancellable execution stay responsive.
  if(operation==='search'||operation==='run'&&['entries','status','frame','cancel','value_check'].includes(args.command)
@@ -209,7 +212,7 @@ async function call(operation,args={}){
  return working(label[operation]||'Updating canvas…',execute)
 }
 function fail(err){
- $('notice').textContent=({unknown_godot_file:'No matching Godot file. Check the project-relative path or choose Explore Godot.',godot_changed:'Godot files changed. Reload Godot to update the relationships.',no_godot_sources:'No supported Godot files within the scan limits.',dotnet_changed:'.NET files changed. Reload .NET to update the relationships.',missing_dotnet_parser:'C# grammar unavailable. Install the .NET parser and rebuild TraceRibbon.',no_dotnet_sources:'No .NET files within the scan limits.',web_changed:'Web files changed. Open Web again to reload the relationships.',missing_web_parser:'Web parsers unavailable. Install the web dependencies and rebuild TraceRibbon.',web_limit:'Static graph too large. Open a smaller project folder.',no_web_sources:'No supported web files within the scan limits.',source_changed:'Source changed. Refresh and reselect.',stale_snapshot:'The map changed. Refresh and reselect.',wrong_project:'Different project. Reopen TraceRibbon in the intended workspace.',unknown_symbol:'Definition unavailable. Refresh to check the map.',busy:'Another writer is active. Retry shortly.',denied:'The host declined the request.',timeout:'No reply from the host. Check the conversation before retrying.'})[err.message]||'Action unavailable. Refresh or reopen the bound project.'
+ $('notice').textContent=({source_limit:'Python exceeds 64 MiB. Open a smaller application folder.',too_large:'Map exceeds 128 MiB. Open a smaller application folder.',unknown_godot_file:'No matching Godot file. Check the project-relative path or choose Explore Godot.',godot_changed:'Godot files changed. Reload Godot to update the relationships.',no_godot_sources:'No supported Godot files within the scan limits.',dotnet_changed:'.NET files changed. Reload .NET to update the relationships.',missing_dotnet_parser:'C# grammar unavailable. Install the .NET parser and rebuild TraceRibbon.',no_dotnet_sources:'No .NET files within the scan limits.',web_changed:'Web files changed. Open Web again to reload the relationships.',missing_web_parser:'Web parsers unavailable. Install the web dependencies and rebuild TraceRibbon.',web_limit:'Static graph too large. Open a smaller project folder.',no_web_sources:'No supported web files within the scan limits.',source_changed:'Source changed. Refresh and reselect.',stale_snapshot:'The map changed. Refresh and reselect.',wrong_project:'Different project. Reopen TraceRibbon in the intended workspace.',unknown_symbol:'Definition unavailable. Refresh to check the map.',busy:'Another writer is active. Retry shortly.',denied:'The host declined the request.',timeout:'No reply from the host. Check the conversation before retrying.'})[err.message]||'Action unavailable. Refresh or reopen the bound project.'
 }
 async function locked(fn){
  if(busy)return
@@ -272,6 +275,7 @@ function node(s,open=false){
  b.dataset.id=s.id;b.setAttribute('aria-expanded',String(open))
  const info=el('span','entryTitle')
  info.append(el('code','',s.kind==='module'?s.path:s.name),el('small','',subtitle(s)))
+ annotateRole(s,b,info)
  caption(info,s)
  b.append(symbolIcon(s),info)
  if(!open&&s.kind==='web')b.append(el('small','connectionCount',webRelation(s)))
@@ -346,7 +350,7 @@ async function impact(id,depth){
    const b=button(path.level+' · '+path.caller.name+' → '+path.via,()=>visit(path.caller.id),'branch')
    b.append(el('small','',path.path+' · L'+path.line));area.append(b)
   }
-  area.append(el('small','',result.limited?'Depth or 32-caller limit reached.':'No further resolved callers.'))
+  area.append(el('small','',result.limited?'Depth or 32-caller limit reached. Open a caller to explore its branch.':'No further resolved callers.'))
  }catch(e){fail(e)}
 }
 function show(data){
@@ -384,8 +388,8 @@ function show(data){
   caption(b,child)
   links.append(b)
  }
- if(data.more_children)links.append(el('small','','Showing the first 24 definitions.'))
- if(data.limited)links.append(el('small','','Showing a limited set of call sites.'))
+ if(data.more_children)links.append(el('small','','Showing the first 24 definitions. Search by name for other definitions.'))
+ if(data.limited)links.append(el('small','','Showing a limited set of call sites. Open a linked function to narrow the view.'))
  graph.append(card,links)
  detail=graph
  drawResults()
@@ -429,6 +433,11 @@ async function submit(fn){
    too_large:'The saved map exceeds 128 MiB. Open the application subfolder to create a smaller map.',
    incomplete_scan:'Some folders could not be read. Check access and try again.',
    reopen_workspace:'This folder already has a map. Type traceribbon open again to use it.',
+   scope_limit:'This preview supports up to 512 top-level folders. Open a smaller workspace to adjust scope.',
+   index_busy:'This project is being indexed. Reopen it after indexing finishes.',
+   cancelled:'Indexing cancelled. No changes were saved.',
+   index_failed:'Indexing stopped. Reopen TraceRibbon to check for a saved map.',
+   wrong_project:'The project identity changed. Reopen the original workspace.',
    godot_changed:'Reload Godot to review fresh evidence.',web_changed:'Web files changed. Reload web to review fresh evidence.',dotnet_changed:'Reload .NET to review fresh evidence.',
    source_changed:'Source changed. Refresh and reselect.',denied:'The host declined the request. Nothing was retried.',
    timeout:'No reply. Check the conversation before trying again.',invalid_feature:'Use a unique feature name.',
@@ -482,12 +491,16 @@ async function load(data){
  if(token && token!==data.token)return
  token=data.token
  if(data.confirm)return confirmWorkspace(data)
+ if(data.command)$('manageScope').hidden=false
+ $('manageScope').textContent=data.map.excluded?.length?'Project scope · '+data.map.excluded.length+' excluded':'Project scope'
  resetDescriptions()
  map=data.map;studio.reset();endReplay();header()
+ if(data.keepView)return refreshSelection(current)
  await resetNavigation()
  if(data.command)await runCommand(data)
 }
 $('map').onclick=()=>chooseMode('map')
+$('roleLegend').onclick=showRoleLegend
 $('list').onclick=()=>chooseMode('list')
 $('theme').onclick=()=>{
  const light=document.documentElement.classList.toggle('light')
@@ -511,7 +524,11 @@ $('refresh').onclick=async()=>{
   ++epoch
   const controls=[$('runs'),$('routes'),$('query'),$('project')]
   controls.forEach(b=>b.disabled=true)
-  try{await load({token,map:await call('refresh')});$('syncRetry').hidden=true}
+  try{
+   const view=current
+   await load({token,map:await call('refresh'),keepView:['web','logic'].includes(view?.op)})
+   $('syncRetry').hidden=true
+  }
   finally{controls.forEach(b=>b.disabled=false)}
  })
 }

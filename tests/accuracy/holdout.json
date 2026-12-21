@@ -1,0 +1,67 @@
+[
+  {
+    "language": "python",
+    "path": "ledger.py",
+    "source": "def tally(): return 7\ndef invoice():\n    return tally()\ndef override(tally):\n    return tally()\n",
+    "owner": "invoice",
+    "line": 3,
+    "column": 12,
+    "target": "tally",
+    "declaration": 1,
+    "negativeLine": 5,
+    "negativeColumn": 12,
+    "negative": "parameter"
+  },
+  {
+    "language": "typescript",
+    "path": "sign.ts",
+    "source": "function stamp() { return 9; }\nfunction seal() { return stamp(); }\nfunction custom(stamp: () => number) {\n  return stamp();\n}\n",
+    "owner": "seal",
+    "line": 2,
+    "column": 26,
+    "target": "stamp",
+    "declaration": 1,
+    "negativeLine": 4,
+    "negativeColumn": 10,
+    "negative": "parameter"
+  },
+  {
+    "language": "godot",
+    "path": "alarm.gd",
+    "source": "extends Node\nfunc ring():\n    pass\nfunc wake():\n    ring()\nfunc sleep_note():\n    var note = \"ring()\"\n",
+    "owner": "wake",
+    "line": 5,
+    "column": 5,
+    "target": "ring",
+    "declaration": 2,
+    "negativeLine": 7,
+    "negativeColumn": 17,
+    "negative": "non-site"
+  },
+  {
+    "language": "csharp",
+    "path": "Shelf.cs",
+    "source": "class Shelf {}\nclass Cabinet : Shelf {}\nclass Catalog {\n    Shelf item;\n}\n",
+    "owner": "Cabinet",
+    "line": 2,
+    "column": 17,
+    "target": "Shelf",
+    "declaration": 1,
+    "negativeLine": 4,
+    "negativeColumn": 5,
+    "negative": "non-site"
+  },
+  {
+    "language": "javascript",
+    "path": "clock.js",
+    "source": "function noon(){ return 12 }\nfunction read(){ return noon() }\nfunction sample(noon){ return noon() }\n",
+    "owner": "read",
+    "line": 2,
+    "column": 25,
+    "target": "noon",
+    "declaration": 1,
+    "negativeLine": 3,
+    "negativeColumn": 31,
+    "negative": "parameter"
+  }
+]

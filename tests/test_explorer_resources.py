@@ -127,3 +127,59 @@ class ResourceTests(unittest.TestCase):
         rest = self.app.web(catalog="--test", revision=page["revision"], offset=32)
         self.assertEqual((page["total"], len(rest["resources"])), (45, 13))
         self.assertEqual(len({i["id"] for i in page["resources"]+rest["resources"]}), 45)
+
+class DataFlowTests(unittest.TestCase):
+    def test_click_to_state(self):
+        from flowpilot_core.web import WebIndex
+        from flowpilot_core.evidence import _routes
+        raw = b"""export function App(){
+ const [result,setResult]=useState(null)
+ async function save(){
+   let prior=localStorage.getItem("PRIVATE_KEY")
+   if(prior){
+     localStorage.setItem("PRIVATE_KEY","PRIVATE_VALUE")
+     setResult(await fetch("/api/data?token=PRIVATE_QUERY",{body:"PRIVATE_ROW"}))
+   }else{prior=process.env.MODE || "PRIVATE_CONFIG"}
+   db.query(sql)
+   return prior
+ }
+ return <button onClick={save}>{result}</button>
+}"""
+        files={"app.tsx":raw}
+        g=WebIndex(files)
+        g.resolve()
+        sites = {(g.nodes[e["source"]]["name"],e["verb"],g.nodes.get(e["target"],{}).get("name")):e for e in g.links}
+        for path in [('button','handles','save'),('save','writes','result'),('App','displays','result'),
+                     ('save','requests','/api/data'),('save','reads','localStorage'),('save','returns','prior'),
+                     ('save','references','MODE'),('save','queries',None)]:
+            self.assertIn(path,sites)
+        self.assertEqual(sites['save','writes','localStorage']['guard'],'then L5')
+        self.assertEqual(sites['save','writes','prior']['guard'],'else L5')
+        for key in g.nodes:
+            self.assertNotIn("PRIVATE",json.dumps(g.view(key,"test",0,0)))
+        self.assertNotIn("PRIVATE",json.dumps(list(_routes(files,"app.tsx",0)[1])))
+
+    def test_shadow(self):
+        from flowpilot_core.web import WebIndex
+        g=WebIndex({'a.jsx':b'function A(localStorage){return <button onClick={()=>localStorage.clear()}/> }'})
+        g.resolve()
+        self.assertEqual([e['target'] for e in g.links if e['verb']=='clears'],[None])
+        self.assertTrue(any(e['target'] for e in g.links if e['verb']=='handles'))
+    def test_computed_privacy_and_guards(self):
+        from flowpilot_core.web import WebIndex
+        from flowpilot_core.evidence import _routes
+        files={'app.js':b"""const a = {[process.env.NAME || "PRIVATE_CONFIG"](){fetch("/safe?token=PRIVATE_QUERY")}}
+function A(useState){const [r,setR]=useState(null);setR(1)}
+function f(ok){
+ let x; x ??= "PRIVATE_X"
+ ok ||= localStorage.setItem("key","value")
+ while(ok){localStorage.clear()}
+ if(!ok)return; localStorage.clear()
+}"""}
+        g=WebIndex(files)
+        g.resolve()
+        self.assertNotIn("PRIVATE",json.dumps(list(_routes(files,'app.js',0)[1])))
+        self.assertNotIn("PRIVATE",json.dumps(g.nodes))
+        self.assertFalse(any(n['type']=='state binding' for n in g.nodes.values()))
+        self.assertEqual([e.get('guard') for e in g.links if e['verb'] in ('writes','clears')],
+                         ['??= L4','||= L5','loop L6','after guard L7'])

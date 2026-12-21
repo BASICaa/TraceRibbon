@@ -31,7 +31,7 @@ function holdStep(control,advance,stopAt=()=>false){
    if(token!==serial)return
    if(!control.isConnected||control.disabled||dialog.open&&!dialog.contains(control)||outstanding)return stop()
    repeated=true;control.classList.add('holding')
-   try{await advance()}catch(e){fail(e);stop();return}
+   try{await advance(()=>token===serial)}catch(e){fail(e);stop();return}
    if(token!==serial)return
    if(control.disabled||stopAt())return stop()
    timer=setTimeout(repeat,160)
@@ -65,6 +65,7 @@ $('runs').onclick=()=>submit(async()=>{
  if(running(latest))return displayRun(latest)
  sheet('Choose a Python script',closeWalk())
  body.append(el('small','','Python replay only. Select a script to review it before running. Godot, web and .NET links are static.'))
+ body.append(button('Open fixture recording',chooseRecording,'entry'))
  if(latest.state!=='empty'){
   const label=latest.entry+' · '+runLabels[latest.state]
   if(latest.stale)body.append(el('p','runWarning',label+' · Source changed. Replay unavailable.'))
@@ -199,6 +200,8 @@ function displayRun(result){
  }
  row.append(el('small','',result.duration_ms+' ms · '+result.events.length+' events'),
   tool('Exit replay','close',endReplay,true))
+ const gap=result.timeline?.events.find(e=>e.kind==='gap')
+ if(gap)runBar.append(el('small','warning','Recording gap · '+gap.reason+' at event '+gap.sequence))
  if(result.cleanup_warning)runBar.append(el('small','warning','Temporary file cleanup was incomplete.'))
  if(result.stale||result.incomplete)runBar.append(el('small','warning',result.stale?
   'Source changed. Refresh and run again.':'Trace incomplete. Missing calls are unknown.'))
@@ -215,9 +218,9 @@ function displayRun(result){
  const next=tool('Next event','next',()=>step(position+1),true)
  next.prepend(el('span','','Continue'))
  next.title='Continue one event'
- const stopAt=()=>result.events[position]?.kind==='exception'||replay!==result
- holdStep(prev,()=>step(position-1),stopAt)
- holdStep(next,()=>step(position+1),stopAt)
+ const stopAt=()=>result.events[position]?.gap||result.events[position]?.kind==='exception'||replay!==result
+ holdStep(prev,live=>step(position-1,false,live),stopAt)
+ holdStep(next,live=>step(position+1,false,live),stopAt)
  const seek=el('input')
  seek.style.minWidth='72px';seek.type='range';seek.min=1;seek.max=result.events.length;seek.setAttribute('aria-label','Trace event')
  seek.oninput=()=>traceMap?.pause()
@@ -245,9 +248,9 @@ function displayRun(result){
   return openValues(result.id)
  },'valuesToggle'),row.lastChild)
  runBar.append(controls,location)
- function step(index,verified=false){
+ function step(index,verified=false,live){
   if(replay!==result||!result.events[index])return
-  if(traceMap&&!verified)return traceMap.seek(index)
+  if(traceMap&&!verified)return traceMap.seek(index,false,live)
   position=index
   studio.markCall(index)
   const e=result.events[index]
@@ -273,4 +276,140 @@ function displayRun(result){
   }
  }
  step(failure>=0?failure:0)
+}
+
+function chooseRecording(){
+ sheet('Private recording',closeWalk())
+ body.append(el('small','','Open a local TraceRibbon fixture JSON. Unverified import · separate from your static project. Closing discards the view.'))
+ const input=el('input')
+ input.type='file';input.accept='.json'
+ input.onchange=async()=>{
+  const file=input.files[0]
+  if(!file)return
+  try{
+   if(file.size>300000)throw Error()
+   const recording=JSON.parse(await file.text())
+   if(!dialog.open||!input.isConnected)return
+   validateRecording(recording)
+   showRecording(recording)
+  }catch{if(input.isConnected)$('feedback').textContent='Unsupported or incomplete recording.'}
+ }
+ body.append(input)
+}
+function validateRecording(r){
+ const id=n=>Number.isSafeInteger(n)&&n>0
+ if(r.schema!==1||!(/^[a-f0-9]{32}$/).test(r.run)||!(/^[a-f0-9]{64}$/).test(r.snapshot)||
+  !Array.isArray(r.events)||!r.events.length||r.events.length>500)throw Error()
+ // Pin source bounds to the disposable probe revisions. The Python contract
+ // test below checks these constants against the actual bundled sources.
+ const godot=r.snapshot==='50ae5ed888f169808697e4cd4c8d8300b3d69ddcc93f598aa5e2e0d740b541da'
+ if(!godot&&r.snapshot!=='c5e64965608e44c0741607376675b34a3c4197f9f6ba216a8f2450832057425e')throw Error()
+ const consumed=new Set()
+ const expected='enter:1 enter:2 connect:2 enter:3 connect:3 disconnect:3 emit:1 delivery:2 exit:2 exit:3 exit:1 transition:4'.split(' ')
+ for(const [i,e] of r.events.entries()){
+  if(e.sequence!==i+1||e.redacted!==true)throw Error()
+  if(e.kind==='gap'&&i===r.events.length-1&&e.parent==null)continue
+  if(e.adapter==='browser'||e.adapter==='server'){
+   const allowed=e.adapter==='browser'?['request','response','failure','timeout','redirect','retry']:['receive','respond','failure']
+   if(godot||e.line>71||!allowed.includes(e.kind)||e.path!=='http-probe.mjs'||!id(e.line)||
+     e.correlation!==null&&!id(e.correlation))throw Error()
+   const parents={
+    request:['root','browser.retry','browser.redirect'],retry:['browser.failure','browser.timeout'],
+    redirect:['browser.request','server.respond'],timeout:['browser.request'],
+    failure:e.adapter==='browser'?['browser.request','server.failure']:['server.receive'],
+    response:['browser.request','server.respond'],receive:[e.correlation?'browser.request':'root'],
+    respond:['server.receive']
+   }
+   if(e.parent===null&&!parents[e.kind].includes('root'))throw Error()
+   if(e.parent!==null){
+    if(!id(e.parent)||e.parent>=e.sequence)throw Error()
+    const prior=r.events[e.parent-1]
+    if(!parents[e.kind].includes(prior.adapter+'.'+prior.kind))throw Error()
+    const origin=e.adapter==='browser'&&prior.adapter==='server'?r.events[prior.parent-1].parent:e.parent
+    const key=e.adapter+'/'+origin
+    if(consumed.has(key))throw Error()
+    consumed.add(key)
+    if(prior.correlation!==e.correlation||prior.adapter!==e.adapter&&!e.correlation)throw Error()
+   }
+   continue
+  }
+  if(!godot||e.line>40||(e.kind!=='delivery'&&e.parent!=null)||r.events[0].adapter!=='godot'||expected[i]!==e.kind+':'+e.instance||i===r.events.length-1&&e.kind!=='transition')throw Error()
+  if(e.adapter!=='godot'||e.path!=='probe.gd'||!id(e.instance)||!id(e.line)||
+   !['connect','disconnect','emit','delivery','enter','exit','transition'].includes(e.kind))throw Error()
+  if(e.kind==='delivery'&&(!id(e.parent)||e.parent>=e.sequence||r.events[e.parent-1].kind!=='emit'))throw Error()
+ }
+}
+function showRecording(recording,start=0){
+ sheet('Fixture replay · unverified import',closeWalk())
+ const events=recording.events
+ const card=el('div','webSite'),status=el('small'),speed=el('select')
+ speed.setAttribute('aria-label','Playback speed')
+ for(const n of [.5,1,2,4])speed.append(new Option(n+'×',n,false,n===1))
+ const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+ const prev=button('Previous',()=>step(-1)),next=button('Next event',()=>step(1))
+ const play=button('Play',()=>playing?pause():resume(),'primary')
+ const slider=el('input')
+ slider.type='range';slider.min=1;slider.max=events.length
+ slider.setAttribute('aria-label','Recorded event')
+ slider.oninput=()=>{pause();paint(Number(slider.value)-1)}
+ body.append(status,card,slider,el('small','','Observation order only. No captured values to compare.'))
+ actions.append(prev,play,next,speed)
+ let playing=false,timer,animation
+ const stopped=()=>events[start].kind==='gap'
+ function pause(){
+  clearTimeout(timer);playing=false;play.textContent='Play'
+  animation?.cancel();animation=null
+ }
+ function step(delta){
+  pause()
+  if(events[start+delta])paint(start+delta)
+ }
+ holdStep(next,()=>step(1),stopped)
+ holdStep(prev,()=>step(-1),stopped)
+ function paint(i){
+  animation?.cancel();animation=null
+  start=i
+  const e=events[i]
+  status.textContent=(i+1)+' / '+events.length
+  slider.value=i+1
+  const label=e.adapter==='godot'?e.kind+' · instance '+e.instance:
+   e.adapter+' · '+e.kind+' · '+(e.correlation?'track '+e.correlation:'uncorrelated')
+  card.replaceChildren(el('strong','',e.kind==='gap'?'Gap · observation missing':label))
+  if(e.kind!=='gap')card.append(el('small','',e.path+' · L'+e.line))
+  if(e.kind!=='gap'&&e.parent){
+   const from=events[e.parent-1],track=el('div','')
+   const marker=el('span','','●')
+   track.style.cssText='position:relative;margin:18px 10px;border-top:2px solid currentColor'
+   marker.style.cssText='position:absolute;top:-11px;transform:translateX(-50%);color:var(--accent)'
+   track.append(marker)
+   card.append(el('small','','#'+e.parent+' '+from.kind+' → '+(e.kind==='delivery'?'receiver '+e.instance:'#'+e.sequence+' '+e.kind)),track)
+   marker.style.left='100%'
+   if(playing&&!reduced.matches)animation=marker.animate([{left:'0%'},{left:'100%'}],{duration:1350/Number(speed.value),easing:'ease-in-out'})
+  }
+  prev.disabled=!i;next.disabled=i===events.length-1||stopped()
+  if(next.disabled){
+   if(playing&&animation&&e.kind!=='gap'){
+    const final=animation
+    final.onfinish=()=>{if(animation===final)pause()}
+   }else pause()
+  }
+ }
+ function resume(){
+  if(events.length===1)return
+  playing=true;play.textContent='Pause'
+  function advance(){
+   if(!playing||!dialog.open||!card.isConnected)return pause()
+   paint(next.disabled?0:start+1)
+   if(playing&&!next.disabled)timer=setTimeout(advance,(events[start].parent?1950:950)/Number(speed.value))
+  }
+  advance()
+ }
+ window.addEventListener('blur',pause)
+ document.addEventListener('visibilitychange',pause)
+ dialog.addEventListener('close',()=>{
+  pause();window.removeEventListener('blur',pause)
+  document.removeEventListener('visibilitychange',pause)
+  if(card.isConnected){body.replaceChildren();actions.replaceChildren()}
+ },{once:true})
+ paint(start)
 }

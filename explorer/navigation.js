@@ -2,8 +2,47 @@
 // current revision so old history never silently supplies obsolete code.
 const levels={project:'Project',files:'Files',symbols:'Functions'}
 let future=[],current=null,automatic=false,loading=false,projection=null
+// A role describes the current source context. It never implies execution.
+const nodeRoles=new Map([
+ ['function',['Function','Local callable. Inspect its inputs and returns.']],
+ ['class',['Class','Owns fields and methods. Ownership does not imply a call.']],
+ ['method',['Method','A callable belonging to a class.']],
+ ['request',['API request','An outgoing HTTP site. Delivery is unknown.']],
+ ['handler',['Server handler','Exported route function identified by convention.']],
+ ['server request',['Server request','An HTTP request from a server handler.']],
+ ['browser storage',['Storage','Browser storage operations. Keys and values are omitted.']],
+ ['state binding',['State','A local state value or setter. Writes are static call sites.']],
+ ['local value',['Value','An explicit assignment, argument or result.']],
+ ['signal',['Signal','An event declaration linking emitters and listeners.']],
+ ['emitter',['Emitter','Publishes an event.']],
+ ['listener',['Listener','A callback registration. Only a recording can establish delivery.']]
+])
+function annotateRole(s,b,info){
+ if(s.traceSelect)return ''
+ const kind=s.kind==='web'?s.type:s.kind
+ const roles=Object.keys(s.roles||{})
+ const primary=s.handler?'handler':roles[0]||(kind==='request'?null:kind)
+ if(!nodeRoles.has(primary))return ''
+ const names=[primary,...roles.filter(r=>r!==primary&&nodeRoles.has(r))].map(r=>nodeRoles.get(r)[0])
+ b.dataset.role=primary
+ const tag=el('small','nodeRole',names.join(' · '))
+ tag.title=nodeRoles.get(primary)[1]
+ info.prepend(tag)
+ return tag.textContent
+}
+function showRoleLegend(){
+ sheet('Reading the map',closeWalk())
+ if(current?.op!=='web' && map.coverage && map.files)actions.append(button('Coverage',showCoverage))
+ for(const [role,[label,note]] of nodeRoles){
+  const row=el('div','roleSample')
+  row.dataset.role=role
+  row.append(el('strong','nodeRole',label),el('span','',note))
+  body.append(row)
+ }
+ body.append(el('p','','Static links describe source. A possible route is inferred. Ambiguous or unresolved links need more evidence. Select a connection label to inspect its source.'))
+}
 function subtitle(s){
- if(s.kind==='web')return s.type+' · '+webLocation(s)
+ if(s.kind==='web')return (s.boundary?'Outside file · ':'')+s.type+' · '+webLocation(s)
  const outside=s.boundary?'Outside · ':''
  if(s.kind==='resource')return s.resource+' · Name only'
  if(s.kind==='folder')return outside+s.size+(s.size===1?' file':' files')
@@ -14,7 +53,8 @@ function snapshot(from){
  const active=document.querySelector('#results .node:focus')
  const code=document.querySelector('.open pre')
  return {...current,from:from||active?.dataset.id||current.picked,y:scrollY,mode,view:graphView.capture(),
-  query:current.query,code:code&&[code.scrollLeft,code.scrollTop]}
+  query:current.op==='web'?$('query').value:current.query,focusId:document.activeElement?.id,
+  pane:[$('viewport').scrollLeft,$('viewport').scrollTop],code:code&&[code.scrollLeft,code.scrollTop]}
 }
 function record(destination,state){
  destination.push(state)
@@ -33,8 +73,67 @@ function forward(){
  const next=future.at(-1)
  if(next)return jump(next,false,next,()=>{record(stack,snapshot());future.pop()})
 }
-function resetNavigation(){
+let startupWrite=Promise.resolve()
+function rememberStartup(key){
+ const owner=map
+ startupWrite=startupWrite.then(()=>saveStartup(owner,key))
+ return startupWrite
+}
+async function saveStartup(owner,key){
+ if(owner!==map)return false
+ try{
+  if(!owner.startup)throw Error()
+  owner.startup=await call('save_startup',{key,revision:owner.startup.revision})
+  return true
+ }catch{
+  $('notice').textContent='Startup preference unavailable. Refresh and try again.'
+  return false
+ }
+}
+async function launchApp(option,remember){
+ const result=await jump({op:'web',args:{layer:option.layer,...(option.layer==='web'?{lens:'behavior'}:{}),key:option.key,revision:null,offset:0},launch:option})
+ if(result===false){
+  if(!current)await browse('project')
+  $('notice').textContent='Entry unavailable. Refresh or choose another application.'
+ }else if(result&&remember){
+  await rememberStartup(option.key)
+ }
+}
+function launchPicker(bar){
+ const choices=map.launch?.options||[]
+ if(!choices.length&&!map.startup?.key&&!map.startup?.damaged)return
+ const picker=el('select','startupPicker')
+ picker.style.maxWidth='165px'
+ picker.setAttribute('aria-label','Startup application')
+ picker.append(new Option(map.startup?.damaged?'Repair startup…':'Open application…',''))
+ for(const c of choices)picker.append(new Option(c.path+(c.profile?' · '+c.profile.replace('run/main_scene','Main'):'')+' · '+c.reason,c.key))
+ picker.append(new Option('Restore automatic startup','auto'))
+ if(map.startup?.damaged){
+  picker.title='Saved startup is damaged. Choose an application or restore automatic startup to back up and replace the damaged file.'
+  picker.setAttribute('aria-description',picker.title)
+ }
+ picker.onchange=async()=>{
+  const option=choices.find(c=>c.key===picker.value)
+  picker.value=''
+  if(option)return launchApp(option,true)
+  if(await rememberStartup(null))return resetNavigation()
+ }
+ bar.append(picker)
+}
+async function resetNavigation(){
  current=null;stack=[];future=[];selected=null;detail=null;items=[];pageEdges=[];drawResults();automatic=map.definitions>24
+ const saved=map.startup?.key
+ if(!$('query').value.trim()&&map.launch){
+  const option=saved?map.launch.options.find(c=>c.key===saved):map.launch.preferred
+  if(option)return launchApp(option,false)
+  if(saved||map.launch.options.length&&!map.definitions){
+   await browse('project')
+   if(saved){
+    $('notice').textContent='Saved startup unavailable. Choose another application or restore automatic startup.'
+   }
+   return
+  }
+ }
  return search()
 }
 function search(start=0){
@@ -48,6 +147,7 @@ function browse(level,scope=null,title=levels[level]){
  return jump({op:'browse',args:{level,scope},title})
 }
 function openCard(s){
+ if(s.inventory)return openInventory(s.inventory)
  if(s.kind==='web')return followWeb(s)
  if(s.kind==='resource'||s.kind==='folder')return pickArea(s)
  if(s.kind==='module'&&s.size>0)return browse('symbols',s.id,s.path)
@@ -86,7 +186,7 @@ function areaContext(){
   context.append(name)
   if(s.kind==='folder'){
    const total=s.connections+s.internal
-   context.append(el('small','',subtitle(s)+' · '+total+(total===1?' call':' calls')),
+   context.append(el('small','',subtitle(s)+' · '+(total?total+(total===1?' call':' calls'):'No confirmed calls')),
     tool(s.boundary?'Go to folder':'Open folder','arrow',()=>enterArea(s)))
   }else context.append(el('small','',s.resource+' · Filename only'))
  }else if(items.some(n=>n.kind==='folder')){
@@ -107,6 +207,7 @@ function areaContext(){
   button.title='Read supported web files locally and follow their static references'
   context.append(button)
  }
+ if(!s&&!current.args.scope)context.append(button('Subsystems',()=>openSystems(),'level'))
  if(projection.limited)context.append(el('small','warning','Companion file limit reached. Some names are omitted.'))
 }
 function areaTrail(trail){
@@ -137,34 +238,41 @@ function pagination(spec,total){
  const page=offset=>jump({...spec,args:{...spec.args,offset}})
  if(!items.length&&spec.op==='search')bar.append(button('Clear search',()=>{$('query').value='';search();$('query').focus()}))
  if(start)bar.append(button('Previous',()=>page(Math.max(0,start-24))))
- if(start+items.length<total)bar.append(button('Next',()=>page(start+items.length)))
- const unit=spec.op==='browse'?({areas:'items',project:'groups',files:'files',symbols:'symbols'})[spec.args.level]:'symbols'
- $('count').textContent=total>items.length?(start+1)+'–'+(start+items.length)+' of '+total+' '+unit:
+ const size=projection.pageSize??items.length
+ if(size&&start+size<total)bar.append(button('Next',()=>page(start+size)))
+ const unit=spec.op==='system'?'files':spec.op==='browse'?({areas:'items',project:'groups',files:'files',symbols:'symbols'})[spec.args.level]:'symbols'
+ $('count').textContent=total>size?(start+1)+'–'+(start+size)+' of '+total+' '+unit:
   spec.op==='search'&&spec.args.query?total+(total===1?' match':' matches'):''
 }
 async function jump(spec,remember=true,restore=null,onSuccess=null){
  if(traceMap)traceMap.close()
+ const origin=remember&&current?snapshot(spec.args.symbol_id):null
  const ticket=++epoch
  loading=true
  $('notice').textContent=''
  try{
-  const result=await call(spec.op,spec.args)
+  const result=spec.op==='system'?await systemCanvas(spec):await call(spec.op==='logic'?'web':spec.op,spec.args)
   if(ticket!==epoch)return
   studio.remember()
-  if(remember&&current){
-   record(stack,snapshot(spec.args.symbol_id))
+  if(origin){
+   record(stack,origin)
    future=[]
   }
   onSuccess?.()
   projection=result
   if(restore)setMode(restore.mode,false)
-  current={op:spec.op,args:spec.args,title:spec.title||result.item?.name,picked:restore?.picked}
+  current={op:spec.op,args:spec.args,launch:spec.launch,title:spec.title||result.item?.name,picked:restore?.picked}
   if(spec.op==='search')$('query').value=spec.args.query
   else $('query').value=spec.op==='inspect'?(restore?.query??$('query').value):''
   current.path=!!result.alternatives
   current.query=$('query').value
-  if(spec.op==='function'){
+  if(spec.op==='function'||spec.op==='logic'){
    current.step=restore?.step??0
+   if(restore?.stepMatch){
+    const same=result.steps.map((s,i)=>s.kind===restore.stepMatch.kind&&s.text===restore.stepMatch.text?i:-1).filter(i=>i>=0)
+    if(!same.includes(current.step))current.step=same.length===1?same[0]:0
+    current.stepRetired=!same.includes(current.step)
+   }
    current.title=result.item.name
    selected=null;detail=null;items=[];pageEdges=[]
    $('pages').replaceChildren()
@@ -184,8 +292,13 @@ async function jump(spec,remember=true,restore=null,onSuccess=null){
    if(spec.op==='web'){
     // A reloaded web snapshot supersedes history that points at the old tree.
     const live=v=>v.op!=='web'||v.args.layer!==result.layer||v.args.revision===result.revision
-    stack=stack.filter(live);future=future.filter(live)
-    current.args={layer:result.layer,key:result.focus.id,revision:result.revision,offset:spec.args.offset||0}
+    if(spec.args.retain){
+     for(const frame of [...stack,...future]){
+      if(['web','logic'].includes(frame.op)&&frame.args.layer===result.layer)frame.args={...frame.args,revision:result.revision}
+     }
+    }else{stack=stack.filter(live);future=future.filter(live)}
+    current.args={layer:result.layer,...(result.layer==='web'?{lens:spec.args.lens??null}:{}),key:result.focus.id,revision:result.revision,offset:result.resetPage?0:spec.args.offset||0}
+    for(const node of items)node.boundary=node.path!==result.focus.path
     current.title=result.focus.name
     $('pages').replaceChildren();$('count').textContent=''
    }else pagination(current,result.total)
@@ -193,14 +306,41 @@ async function jump(spec,remember=true,restore=null,onSuccess=null){
    if(!restore&&current.args.level==='areas'&&current.args.scope)
     document.querySelector('#results .node:not(.boundary)')?.focus({preventScroll:true})
   }
-  if(restore){
+  if(restore&&!result.retired){
+   if(current.op==='web'&&restore.query){
+    $('query').value=restore.query
+    $('query').oninput()
+   }
+   if(restore.pane)$('viewport').scrollTo(...restore.pane)
    if(restore.view)graphView.restore(restore.view)
    if(restore.code)document.querySelector('.open pre')?.scrollTo(...restore.code)
    scrollTo(0,restore.y)
    const target=Array.from(document.querySelectorAll('#results [data-id]')).find(b=>b.dataset.id===restore.from)
-   if(!selected&&current.op!=='function')(target||$('query')).focus({preventScroll:true})
+   if(!selected&&!['function','logic'].includes(current.op))(target||$(restore.focusId)||$('query')).focus({preventScroll:true})
   }
- }catch(e){if(ticket===epoch)fail(e)}
+  return true
+ }catch(e){if(ticket===epoch){
+  fail(e)
+  if(spec.args.retain&&['no_web_sources','no_godot_sources','no_dotnet_sources'].includes(e.message)){
+   const keep=v=>v.args.layer!==spec.args.layer
+   stack=stack.filter(keep);future=future.filter(keep)
+   current=null;projection=null;items=[];pageEdges=[];selected=null;detail=null
+   $('query').value=''
+   drawResults()
+   await jump({op:'browse',args:{level:'areas',scope:null},title:'Project'},false)
+   $('notice').textContent='Selection retired · this layer has no remaining indexed files.'
+   return false
+  }
+  if(restore&&['stale_snapshot','unknown_reference','unknown_symbol','invalid_scope','web_changed','godot_changed','dotnet_changed'].includes(e.message)){
+   const index=stack.indexOf(restore)
+   $('notice').textContent='That view is no longer available. '
+   $('notice').append(button(index>0?'Try previous parent':'Return to project',()=>index>0?restoreAt(index-1):browse('project')))
+  }else if(['unknown_reference','unknown_symbol','invalid_scope','no_web_sources','no_godot_sources','no_dotnet_sources'].includes(e.message)){
+   $('notice').textContent='Target unavailable. '
+   $('notice').append(button('Return to project',()=>browse('project')))
+  }
+  return false
+ }}
  finally{if(ticket===epoch)loading=false}
 }
 function back(){
@@ -209,10 +349,38 @@ function back(){
 }
 function crumb(state){
  const {op,args,title}=state
- if(op==='function')return 'Inside '+title
+ if(op==='function'||op==='logic')return 'Inside '+title
  if(op==='route'&&state.path)return 'Path '+(args.choice+1)
  if(op==='focus')return title+' · '+({in:'Callers',out:'Callees',both:'Both'})[args.direction]+' '+args.depth
  return title+(args.offset?' · p'+(1+args.offset/24):'')
+}
+function showCoverage(){
+ const web=current.op==='web'
+ const first=web?projection.coverage:map.coverage
+ const args={...current.args}
+ function render(data){
+  sheet('Coverage · '+data.layer,closeWalk())
+  const spec=data.contract
+  if(web)body.append(el('small','',coverageSummary(projection)))
+  body.append(el('small','',data.sites+' indexed sites · '+data.uncertain_sites+' uncertain, including '+data.unsupported_sites+' unsupported. Refresh rescans local changes. Dynamic behavior may still be missing.'))
+  body.append(el('strong','',spec.supports),el('small','',spec.context+' · '+spec.version))
+  if(data.helper)body.append(el('small','',data.helper.mode+' · '+data.helper.reason))
+  body.append(el('small','',spec.fallback+' Missing links do not rule out callers.'))
+  if(data.clipped)body.append(el('small','warning','Graph budget reached. Some relationships were omitted.'))
+  const end=data.offset+data.issues.length
+  body.append(el('strong','',data.total?'Files and sites to check · '+(data.offset+1)+'–'+end+' of '+data.total:'No recorded gaps within this scope.'))
+  for(const entry of data.issues){
+   const col=entry.column==null?'':' · byte '+(entry.column+1)
+   body.append(el('small','',webLocation(entry)+col+' · '+entry.reason))
+  }
+  const go=offset=>submit(async()=>{
+   if(!offset)return render(first)
+   render(web?(await call('web',{...args,coverage_offset:offset})).coverage:await call('coverage',{offset}))
+  })
+  if(data.offset)actions.append(button('Previous',()=>go(Math.max(0,data.offset-24))))
+  if(end<data.total)actions.append(button('Next',()=>go(end)))
+ }
+ render(first)
 }
 function navigationBar(){
  const bar=$('levels'),context=$('context')
@@ -246,7 +414,24 @@ function navigationBar(){
   end.title=current.title;end.setAttribute('aria-current','page')
   trail.append(end)
  }
- if(current.op==='web')return webControls(bar,context)
+ const coverage=current.op==='web'?projection.coverage:map.coverage
+ if(coverage && current.op==='web')bar.append(button('Coverage',showCoverage,'level'))
+ if(mode==='list'&&['web','search','browse'].includes(current.op))bar.append(button('Map key',showRoleLegend,'level'))
+ if(current.op==='system'){
+  bar.append(button('Project',()=>browse('project')),button('Subsystems',()=>openSystems()))
+  context.append(el('strong','',current.title),el('small','','Open a file to inspect its relationships. Dashed cards cross this boundary. Solid arrows show static references. Dashed links are route candidates.'))
+  return
+ }
+ if(current.op==='web'){
+  webControls(bar,context)
+  launchPicker(bar)
+  if(current.launch)context.append(el('small','',current.launch.reason+' · '+current.launch.path))
+  return
+ }
+ if(current.op==='logic'){
+  bar.append(button('Back to map',()=>chooseMode('map')))
+  return
+ }
  if(current.op==='function'){
   bar.append(button('Project',()=>browse('project'),'level'),tool('Choose function','search',chooseFunction))
   return
@@ -264,6 +449,7 @@ function navigationBar(){
  check.setAttribute('aria-label','Auto detail')
  label.title='Zoom in on a node to open it. Zoom out to return.'
  bar.append(label)
+ if(areas||current.op==='search')launchPicker(bar)
  if(current.op==='focus'||current.op==='route')pathControls(context)
 
  const grouped=pageEdges.filter(e=>e.count)
@@ -440,4 +626,108 @@ function showBranches(s,offset=0){
   if(offset)actions.append(button('Previous calls',()=>showBranches(s,offset-24)))
   if(offset+data.sites.length<data.total)actions.append(button('More calls',()=>showBranches(s,offset+24)))
  })
+}
+
+// Presentation overrides are local to this canvas revision. No semantic edges change.
+let systemView={revision:null,moves:new Map()}
+function openSystems(offset=0,revision=null){
+ sheet('Subsystems',closeWalk())
+ submit(async()=>{
+  const data=await call('architecture',{offset,revision})
+  if(systemView.revision!==data.revision)systemView={revision:data.revision,moves:new Map()}
+  const moves=systemView.moves
+  const files=new Map(data.files.map(f=>[f.path,f]))
+  const group=path=>moves.get(path)||files.get(path)?.group||'Outside inventory'
+  const groups=[...new Set(data.files.map(f=>f.group))].sort()
+  const summary=el('strong','',groups.length+' groups · '+data.files.length+' files · '+data.total+' possible crossings')
+  const rows=el('div','systemGroups')
+  const sites=el('div','systemSites')
+  const filter=el('input')
+  filter.type='search';filter.placeholder='Filter files';filter.setAttribute('aria-label','Filter subsystem files')
+  const editor=el('div','systemEditor')
+  function edit(file){
+   const select=el('select')
+   select.setAttribute('aria-label','Visual group')
+   for(const name of groups)select.append(new Option(name,name,false,group(file.path)===name))
+   editor.replaceChildren(el('code','',file.path),el('small','',file.reason),select,
+    button('Move visually',()=>{
+     if(select.value===file.group)moves.delete(file.path)
+     else moves.set(file.path,select.value)
+     editor.replaceChildren()
+     draw(select.value)
+    }))
+   select.focus()
+  }
+  function draw(open){
+   rows.replaceChildren();sites.replaceChildren()
+   const query=filter.value.trim().toLowerCase()
+   const buckets=new Map(groups.map(name=>[name,[]]))
+   for(const file of data.files)if(file.path.toLowerCase().includes(query))buckets.get(group(file.path)).push(file)
+   for(const [name,list] of buckets){
+    if(!list.length&&query)continue
+    const details=el('details')
+    const title=el('summary','',name+' · '+list.length)
+    details.append(title,button('Open canvas',()=>{
+     dialog.close()
+     jump({op:'system',title:name,args:{group:name,revision:data.revision,offset:0,filter:filter.value}})
+    }))
+    const populate=()=>{
+     if(details.childElementCount>2)return
+     for(const file of list){
+      const b=button('',()=>edit(file),'entry')
+      b.append(el('code','',file.path),el('small','',moves.has(file.path)?'Visual override · '+file.group:file.reason))
+      details.append(b)
+     }
+    }
+    details.ontoggle=()=>{if(details.open)populate()}
+    if(name===open||query){details.open=true;populate()}
+    rows.append(details)
+   }
+   for(const site of data.sites){
+    const to=site.destination
+    const detail=el('details')
+    detail.append(el('summary','',site.method+' '+to.pattern+' · '+group(site.path)+' → '+group(to.path)),
+     el('code','',webLocation(site)+(site.column==null?'':' · byte '+(site.column+1))),
+     el('code','',webLocation(to)+' · '+to.name+' · definition L'+to.definition),
+     el('small','','Method and local route match. Deployment and delivery are unknown.'))
+    sites.append(detail)
+   }
+  }
+  filter.oninput=()=>draw()
+  body.append(summary,el('small','','Select a file to change its group for this canvas revision. Source and connections stay unchanged.'))
+  if(data.partial)body.append(el('small','warning','Partial inventory · some sites or files are unavailable.'))
+  body.append(filter,editor,rows,el('strong','','Route evidence'),sites)
+  if(!data.total)body.append(el('small','','No supported matches in this scope.'))
+  actions.append(button('Reset groups',()=>{moves.clear();editor.replaceChildren();draw()}))
+  if(offset)actions.append(button('Previous',()=>openSystems(offset-32,data.revision)))
+  if(offset+32<data.total)actions.append(button('Next',()=>openSystems(offset+32,data.revision)))
+  draw()
+ })
+}
+async function systemCanvas({args}){
+ const data=await call('architecture',{revision:args.revision,offset:0})
+ const group=f=>systemView.moves.get(f.path)||f.group
+ const local=data.files.filter(f=>group(f)===args.group&&f.path.toLowerCase().includes(args.filter.trim().toLowerCase()))
+ const shown=local.slice(args.offset,args.offset+24)
+ const paths=new Set(shown.map(f=>f.path))
+ const outside=new Set()
+ const edges=[]
+ const inventory=new Set(data.files.map(f=>f.path))
+ for(const [a,b,kind] of [...data.crossings.map(pair=>[...pair,'unresolved']),...data.connections.map(pair=>[...pair,'web'])]){
+  if(!inventory.has(a)||!inventory.has(b))continue
+  if(!paths.has(a)&&!paths.has(b))continue
+  if(!paths.has(a))outside.add(a)
+  if(!paths.has(b))outside.add(b)
+  edges.push({source:a,target:b,kind})
+ }
+ const cards=shown.concat(data.files.filter(f=>outside.has(f.path)))
+ return {items:cards.map(f=>({id:f.path,name:f.path,path:f.path,kind:'resource',resource:group(f),
+  inventory:f,boundary:group(f)!==args.group,connections:edges.filter(e=>[e.source,e.target].includes(f.path)).length})),
+  edges,total:local.length,pageSize:shown.length}
+}
+function openInventory(file){
+ if(file.module)return browse('symbols',file.module,file.path)
+ const runtime=file.group.split(' · ').at(-1)
+ if(runtime==='Python'){$('notice').textContent='Source unavailable. Choose another file in this subsystem.';return}
+ return webOpen('inventory:'+file.path,null,0,({Godot:'godot','.NET':'dotnet'})[runtime]||'web')
 }

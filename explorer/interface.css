@@ -30,6 +30,9 @@ h1,h2,h3,p,pre{margin:0}
 @media(max-width:420px){.holdStep span{display:none}}
 #progress{width:max-content;max-width:90%;padding:18px 22px;gap:12px;align-items:center;font-size:14px}
 #progress[open]{display:flex;animation:waitReveal .1s step-end}
+#progress{box-sizing:border-box;flex-wrap:wrap}
+#indexDetails{font-size:13px;margin-top:5px;color:var(--muted);font-variant-numeric:tabular-nums}
+#stopIndex[hidden]{display:none}
 @keyframes waitReveal{from{opacity:0}to{opacity:1}}
 #progress[open]::backdrop{animation:waitReveal .1s step-end}
 #progress::backdrop{background:var(--backdrop);cursor:wait}
@@ -131,6 +134,17 @@ header button{color:var(--ink)}
 #context button{padding-inline:10px}
 footer{padding:7px var(--inset);border-top:1px solid var(--line);background:var(--bar);gap:16px;font-size:12px;color:var(--muted)}
 footer span,#count{font-variant-numeric:tabular-nums}
+#manageScope{font-size:12px;padding:3px 7px;min-height:24px;flex:none}
+#manageScope[hidden]{display:none}
+footer:has(#manageScope:not([hidden])) #stats{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.scopeFolder{display:flex;align-items:center;gap:12px;padding:10px 4px;border-bottom:1px solid var(--line);cursor:pointer}
+.scopeFolder input[type=checkbox]{flex:none;width:17px;height:17px;accent-color:var(--accent)}
+.scopeFolder span{overflow-wrap:anywhere;min-width:0}
+.scopeFolder small{display:block;color:var(--muted);margin-top:3px}
+.scopeFolder:has(:focus-visible){outline:2px solid var(--accent);outline-offset:-2px}
+.scopeToolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-block:8px}
+.scopeTotal{font-size:13px;font-variant-numeric:tabular-nums;padding-block:10px;border-bottom:1px solid var(--line)}
+@media(max-width:850px){footer:has(#manageScope:not([hidden])) .hint{display:none}}
 .sourceKey{gap:5px;flex-shrink:0}
 .sourceKey .icon{color:var(--file);width:15px}
 .hint{margin-left:auto;color:var(--subtle)}
