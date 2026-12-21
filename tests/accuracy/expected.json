@@ -1,0 +1,75 @@
+{
+  "web": [
+    [
+      3,
+      "act()",
+      "act@1"
+    ],
+    [
+      5,
+      "act()",
+      "act@4"
+    ],
+    [
+      5,
+      "act()",
+      "act@4"
+    ],
+    [
+      6,
+      "other.act()",
+      null
+    ]
+  ],
+  "godot": [
+    [
+      4,
+      "act()",
+      "act@1"
+    ],
+    [
+      5,
+      "self.act()",
+      "act@1"
+    ],
+    [
+      6,
+      "other.act()",
+      null
+    ]
+  ],
+  "python": [
+    [
+      3,
+      "act()",
+      "main.act@1"
+    ],
+    [
+      7,
+      "self.save()",
+      "main.C.save@5"
+    ],
+    [
+      8,
+      "other.save()",
+      null
+    ]
+  ],
+  "dotnet": [
+    [
+      2,
+      "Helper",
+      "Helper@1"
+    ],
+    [
+      3,
+      "Helper",
+      "Helper@1"
+    ],
+    [
+      4,
+      "External.Helper",
+      null
+    ]
+  ]
+}

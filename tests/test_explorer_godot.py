@@ -53,6 +53,59 @@ func update_pos():
     def graph(self, **args):
         return self.app.web(layer="godot", **args)
 
+    def test_game_entry_over_tools_and_test_loaders(self):
+        for folder in (".tools","tools"):
+            self.write(folder+"/paint.py","def bake(): pass")
+        for i in range(10):
+            self.write("game/tests/smoke%d.gd"%i,
+                       'func _run():\n    var s = load("res://Main.tscn")')
+        main=self.root/"game/Main.tscn"
+        # Packed vertex payload larger than the former whole-scene ceiling.
+        head,tail=main.read_text().split("[node",1)
+        main.write_text(head+'"vertex_data": PackedByteArray("'+"A"*(8<<20)+'")\n[node'+tail)
+        choice=self.app.refresh()["launch"]["preferred"]
+        self.assertEqual(choice["layer"],"godot")
+        view=self.graph(key=choice["key"])
+        self.assertEqual(view["focus"]["name"],"Main.tscn")
+        self.assertEqual(view["omitted"],0)
+        self.assertEqual(len(view["diagnostics"]["skipped_ranges"]),1)
+        self.assertIn("player.gd",[n["name"] for n in view["items"]])
+        self.assertIn("advance",[n["name"] for n in view["items"]])
+        pages=[view,self.graph(key=choice["key"],offset=8)]
+        self.assertEqual(sum(e["label"]=="loads" for p in pages for e in p["edges"]),10)
+        self.write("main.py","def main(): pass")
+        self.assertIsNone(self.app.refresh()["launch"]["preferred"])
+
+    def test_large_scene_does_not_displace_smaller_sources(self):
+        from flowpilot_core.web import snapshot, _godot_source
+        for scene in ("A","B"):
+            self.write("game/"+scene+".tscn",'[gd_scene]\ndata = PackedByteArray("'+"A"*(8<<20)+'")')
+        excluded=[]
+        _,sources,count=snapshot(self.app,_godot_source,excluded)
+        self.assertEqual(count,1)
+        self.assertEqual(excluded,["game/B.tscn"])
+        self.assertIn("game/project.godot",sources)
+        self.assertIn("game/player.gd",sources)
+
+    def test_readable_registration(self):
+        main=self.root/"game/Main.tscn"
+        main.write_text(main.read_text().replace('method="advance"]',
+            'binds=["PRIVATE_SENTINEL", "signal=55", {"from=123": 1}] method="advance" flags=1]'))
+        view=self.graph()
+        edge=next(e for e in view["edges"] if e["label"]=="connects")
+        site=edge["sites"][0]
+        self.assertEqual(site["connection"],dict(sender="Timer",receiver="Player",signal="timeout",method="advance"))
+        self.assertNotIn("PRIVATE_SENTINEL",str(view))
+        self.assertNotIn("…",site["code"])
+        logic=self.graph(key=edge["target"],logic=True,revision=view["revision"])
+        incoming=[e for e in logic["inbound"] if e["path"]=="game/Main.tscn"]
+        self.assertEqual(len(incoming),1)
+        self.assertEqual(incoming[0]["connection"],site["connection"])
+        self.assertIn("self.update_pos()",logic["item"]["source"])
+        main.write_text(main.read_text().split("binds=")[0]+'method="advance" binds=["method=99"]]')
+        again=next(e for e in self.graph()["edges"] if e["label"]=="connects")
+        self.assertEqual(again["sites"][0]["connection"],site["connection"])
+
     def test_uid_project_and_script(self):
         initial = self.graph()
         self.assertEqual(self.app.modules, {})
@@ -94,3 +147,18 @@ func update_pos():
         self.assertEqual(result["invalid"], 1)
         self.assertEqual([e["kind"] for e in result["edges"]], ["unresolved", "unresolved"])
         self.assertGreater(result["reused"], 0)
+
+class SignalProbe(unittest.TestCase):
+    def test_delivery(self):
+        from flowpilot_core.godot_probe import capture,parse
+        with self.assertRaises(PermissionError):
+            capture("unused")
+        rows="enter 1,enter 2,connect 2,enter 3,connect 3,disconnect 3,emit 1,delivery 2,exit 2,exit 3,exit 1,transition 4".split(",")
+        result=parse("\n".join("TR "+r for r in rows))["events"]
+        self.assertEqual([(e['instance'],e['parent']) for e in result if e['kind']=='delivery'],[(2,7)])
+        self.assertEqual(result[-1]['kind'],'transition')
+        self.assertEqual(parse('TR enter 1')['events'][-1]['kind'],'gap')
+        for wrong in ('TR enter 1\nTR emit 1\nTR transition 2','\n'.join('TR '+s.replace('delivery 2','delivery 3') for s in rows)):
+            events=parse(wrong)['events']
+            self.assertEqual(events[-1]['kind'],'gap')
+            self.assertNotIn('delivery',[e['kind'] for e in events])

@@ -145,7 +145,7 @@ const mode = import.meta.env.MODE || 'PRIVATE'
         self.assertEqual(graph.errors, [])
         def names(verb):
             return [graph.nodes[e['target']]['name'] for e in graph.links if e['verb']==verb and e['target']]
-        self.assertEqual(names('renders'), ['ReceiptCard'])
+        self.assertEqual(names('renders'), ['ReceiptCard','button'])
         self.assertEqual(names('shows'), ['icon.svg'])
         self.assertEqual(names('handles'), ['save'])
         self.assertEqual(names('requests'), ['/api/orders'])
@@ -166,3 +166,115 @@ const mode = import.meta.env.MODE || 'PRIVATE'
         self.assertFalse(any(e['target'] for e in self.app._web.links if e['verb']=='renders'))
         self.assertEqual(self.net()['revision'], dot['revision'])
         self.assertNotIn('Cart.vue', json.dumps(self.app.project.read()))
+    def test_isolated_coverage(self):
+        from unittest.mock import patch
+        from flowpilot_core import web, evidence
+        from flowpilot_core.capabilities import ADAPTERS
+        for spec in ADAPTERS.values():
+            self.assertTrue(all(spec[field] for field in ('supports','context','version','cost','invalidate','fallback','suffixes')))
+        for path,content in {
+            'broken/package.json':'{',
+            'broken/style.css':'.card {}',
+            'good/package.json':'{}',
+            'good/app.ts':'function save(){}; save();\n'+'missing();\n'*30
+        }.items():
+            f = self.root/path
+            f.parent.mkdir(exist_ok=True)
+            f.write_text(content)
+        load = web._parsers
+        def without_css(dotnet=False):
+            return {k:v for k,v in load(dotnet).items() if k!='.css'}
+        with patch.object(web,'_parsers',without_css):
+            page = self.app.web()
+            report = page['coverage']
+            self.assertEqual([(i['path'],i['reason']) for i in report['issues'][:2]],
+                             [('broken/package.json','Invalid manifest'),('broken/style.css','.css parser unavailable')])
+            self.assertEqual(report['total'],32)
+            self.assertEqual(len(self.app.web(revision=page['revision'],coverage_offset=24)['coverage']['issues']),8)
+            self.assertTrue(any(e['verb']=='calls' and e['target'] for e in self.app._web.links))
+            routes = json.loads(evidence.query(self.app,dict(question='routes',target='good/app.ts')))
+            self.assertEqual(routes['coverage']['unavailable'],['.css parser unavailable'])
+            self.assertTrue(routes['partial'])
+            callers = json.loads(evidence.query(self.app,dict(question='callers',target='app.hello')))
+            self.assertEqual(callers['definition']['name'],'app.hello')
+            self.assertEqual(self.net()['focus']['type'],'solution')
+        (self.root/'broken/package.json').write_text('{}')
+        self.assertEqual(self.app.web()['invalid'],0)
+    def test_bad_manifests_and_partial_scene(self):
+        from flowpilot_core import evidence
+        (self.root/'bad.csproj').write_bytes(b'<?xml version="1.0" encoding="XYZ"?><Project />')
+        (self.root/'project.godot').write_text('{')
+        (self.root/'tsconfig.json').write_text('{')
+        (self.root/'app.ts').write_text('function save(){}')
+        (self.root/'scene.tscn').write_bytes(b'[gd_scene format=3]\ndata = PackedByteArray("'+b'A'*600000+b'")')
+        self.app.refresh()
+        self.assertTrue(self.app.summary()['launch'])
+        for layer,path in [('web','tsconfig.json'),('dotnet','bad.csproj'),('godot','project.godot')]:
+            page = self.app.web(layer=layer)
+            first = page['coverage']['issues'][0]
+            self.assertEqual((first['path'],first['reason']),(path,'Invalid manifest'))
+        self.assertEqual(page['coverage']['issues'][1]['line'],2)
+        host = json.loads(evidence.query(self.app,dict(question='signals',target='scene.tscn')))
+        self.assertTrue(host['partial'])
+        self.assertEqual(host['coverage']['skipped_ranges'],1)
+    def test_subsystems(self):
+        for name in ('one','two'):
+            folder=self.root/name
+            folder.mkdir()
+            (folder/'package.json').write_text('{}')
+            (folder/'client.ts').write_text('fetch("/api/status");fetch("/api/status",{method:"POST"})')
+            (folder/'server.py').write_text('from fastapi import FastAPI\napp=FastAPI()\n@app.get("/api/status")\ndef status(): pass')
+        self.app.refresh()
+        def view(**options):
+            return self.app.action('architecture',self.app.version,options)
+        before=self.app.project.read()
+        page=view()
+        self.assertEqual(page['total'],2)
+        for row in page['sites']:
+            self.assertEqual(row['path'].split('/')[0],row['destination']['path'].split('/')[0])
+            self.assertEqual((row['line'],row['destination']['line'],row['destination']['definition']),(1,3,4))
+        self.assertEqual(before,self.app.project.read())
+        self.assertEqual(view(revision=page['revision']),page)
+        (self.root/'one/client.ts').write_text('fetch(other)')
+        with self.assertRaisesRegex(MapError,'stale_snapshot'):
+            view(revision=page['revision'])
+        self.assertEqual(view()['total'],1)
+    def test_static_connections(self):
+        (self.root/'a.py').write_text('from b import go\ndef call(): return go()')
+        (self.root/'b.py').write_text('def go(): pass')
+        (self.root/'start.gd').write_text('func start():\n load("res://next.gd")')
+        (self.root/'next.gd').write_text('extends Node')
+        self.app.refresh()
+        view=self.app.action('architecture',self.app.version,{})
+        pairs=set(map(tuple,view['connections']))
+        self.assertIn(('start.gd','next.gd'),pairs)
+        self.assertIn(('a.py','b.py'),pairs)
+
+    def test_crossings_across_pages(self):
+        (self.root/'server.py').write_text('from fastapi import FastAPI\napp=FastAPI()\n@app.get("/api/status")\ndef status(): pass')
+        (self.root/'app.ts').write_text('fetch("/api/status");'*32)
+        (self.root/'extra.ts').write_text('fetch("/api/status")')
+        self.app.refresh()
+        view=self.app.action('architecture',self.app.version,{})
+        self.assertEqual(len(view['sites']),32)
+        self.assertEqual([list(pair) for pair in view['crossings']],[['app.ts','server.py'],['extra.ts','server.py']])
+
+    def test_handler_rebinding(self):
+        from flowpilot_core.subsystems import python_routes
+        for binding in ('from other import app','def app():pass','del app','if flag: app=other','app: object = other'):
+            source = f'from fastapi import FastAPI\napp=FastAPI()\n{binding}\n@app.get("/api/status")\ndef status(): pass'
+            self.assertEqual(list(python_routes(source.encode())),[])
+        flask = b'from flask import Flask\napp=Flask(__name__)\n@app.route("/api/item",methods=["POST"])\ndef save():pass'
+        self.assertEqual(list(python_routes(flask)),[("POST","/api/item","save",3,4)])
+    def test_nested_apps(self):
+        (self.root/'package.json').write_text('{}')
+        for name in ('one','two'):
+            folder=self.root/'apps'/name
+            folder.mkdir(parents=True)
+            (folder/'client.ts').write_text('fetch("/api/status")')
+            (folder/'server.py').write_text('from fastapi import FastAPI\napp=FastAPI()\n@app.get("/api/status")\ndef status(): pass')
+        self.app.refresh()
+        view=self.app.action('architecture',self.app.version,{})
+        self.assertEqual(view['total'],2)
+        for row in view['sites']:
+            self.assertEqual(row['path'].split('/')[1],row['destination']['path'].split('/')[1])

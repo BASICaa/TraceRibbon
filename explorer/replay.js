@@ -105,10 +105,10 @@ function createTraceMap(run,step,toggle,failure){
    return false
   }
  }
- async function seek(index,expand=false){
+ async function seek(index,expand=false,live=()=>true){
   if(!events[index])return
   pause()
-  if(!await checked(index,serial))return
+  if(!await checked(index,serial)||!live())return
   progress=0
   if(expand){grouped=false;groups.setAttribute('aria-pressed','false');mount()}
   render(index)
@@ -134,7 +134,7 @@ function createTraceMap(run,step,toggle,failure){
    if(!await checked(next,token))return
    progress=0
    render(next)
-   if(next===failure||(stop.checked&&events[next].kind==='exception')){
+   if((events[next].gap&&!events[next-1].gap)||next===failure||(stop.checked&&events[next].kind==='exception')){
     pause();return
    }
    last=performance.now()
@@ -160,6 +160,7 @@ function createTraceMap(run,step,toggle,failure){
   surface.className='map tracing'
   runBar.append(tools,caption)
   reduced.addEventListener('change',preference)
+  window.addEventListener('blur',pause)
   document.addEventListener('visibilitychange',visibility)
   document.addEventListener('click',outside,true)
   preference()
@@ -171,6 +172,7 @@ function createTraceMap(run,step,toggle,failure){
   pause()
   traceMap=null
   runBar.inert=false
+  window.removeEventListener('blur',pause)
   document.removeEventListener('visibilitychange',visibility)
   document.removeEventListener('click',outside,true)
   reduced.removeEventListener('change',preference)

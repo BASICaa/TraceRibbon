@@ -164,9 +164,9 @@ class RefreshTests(unittest.TestCase):
             self.project.save_reference(old, "pin", symbol(old, "parcel.fee"))
         resolve = analysis.resolve
 
-        def edit_during_build(files):
+        def edit_during_build(files, **options):
             self.rule.write_bytes(b"def fee(amount): return 11")
-            return resolve(files)
+            return resolve(files, **options)
 
         with patch.object(analysis, "resolve", side_effect=edit_during_build):
             with self.assertRaisesRegex(MapError, "source_changed"):

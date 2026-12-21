@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from flowpilot_core.store import MapError, Store, _lock
+from flowpilot_core.project import _sources
 
 
 class StoreTests(unittest.TestCase):
@@ -16,6 +17,29 @@ class StoreTests(unittest.TestCase):
         self.root = Path(tmp.name).resolve() / "example"
         self.root.mkdir()
         self.store = Store(self.root)
+
+    def test_discovery_skips_payload_metadata_but_keeps_nested_sources(self):
+        for folder in ("data", "artifacts"):
+            directory = self.root / folder
+            directory.mkdir()
+            for name in ("rows.parquet", "weights.bin", "source.py", "page.tsx", "scene.tscn",
+                         "Player.cs", "icon.PNG", "project.godot", "tsconfig.json", "hero.gd.uid"):
+                (directory / name).write_bytes(b"")
+        (self.root / "tsconfig.json").write_bytes(b"{}")
+        original = Path.lstat
+        def guarded(path):
+            self.assertNotIn(path.suffix, (".parquet", ".bin"))
+            return original(path)
+        resources, sources, companions, stamps = {}, [], [], []
+        with patch.object(Path, "lstat", guarded):
+            full = _sources(self.store, lambda name, *_: sources.append(name), resources,
+                            web=lambda name, *_: companions.append(name))
+            self.assertEqual(full, _sources(self.store, None))
+            _sources(self.store, None, stamps=stamps)
+        self.assertEqual(sources, ["artifacts/source.py", "data/source.py"])
+        self.assertEqual(len(resources), 10)
+        self.assertEqual(set(companions), {*resources, "data/hero.gd.uid", "artifacts/hero.gd.uid", "tsconfig.json"})
+        self.assertEqual(len(stamps), 14)
 
     def test_create_reopen_and_stale_writer(self):
         store = self.store

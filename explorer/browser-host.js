@@ -61,6 +61,7 @@ const canvasHost=(()=>{
  async function action({operation,version,args}){
   try{return await request('/action',{operation,version,args})}
   catch(e){
+   if(e instanceof TypeError && (args.background||['creation_status','cancel_creation'].includes(operation)))throw Error('timeout')
    if(e instanceof TypeError||e.message==='session_expired'){
     finish('Connection lost','Check the terminal and run traceribbon canvas again. Your last action was not retried.')
    }

@@ -128,11 +128,92 @@ function createArranger(scene,redraw,zoom,frameGroup,camera){
   memory.set(id,value)
   try{localStorage.setItem(id,JSON.stringify(value))}catch{persistent=false}
  }
+ const repair=button('Review layout',()=>{},'level')
+ repair.hidden=true
+ $('mapTools').append(repair)
+ function layoutScope(args,data){
+  return key(JSON.stringify([current?.op,args,data?.item?.id],(field,value)=>field==='revision'?undefined:value))
+ }
+ function reviewLegacy(dataView){
+  repair.hidden=true
+  if(trace||!current?.args)return
+  const items=new Map((projection?.items||[]).map(item=>[item.id,item]))
+  const anchor=items.get(current.args.key)
+  const prior=current.op==='web'&&anchor?.legacy_id?layoutScope({...current.args,key:anchor.legacy_id}):null
+  const saved=prior&&map.layouts?.[prior],local=prior&&read(project+'.'+prior)
+  const legacy=saved&&saved.revision!==local?.revision?saved.layout:local
+  const lookup=new Map(),visible=new Set(),ambiguous=[]
+  for(const n of nodes){
+   const item=items.get(n.el.querySelector('[data-id]')?.dataset.id)
+   visible.add(n.key)
+   if((n.conflict&&!n.conflict.startsWith("owner:"))||item?.conflict){ambiguous.push(n.title);continue}
+   if(!item?.legacy_id)continue
+   n.legacy='n'+key(item.legacy_id)+'_0'
+   lookup.set(n.legacy,n)
+  }
+  for(const e of edges){
+   visible.add(e.key)
+   if(!e.from.legacy||!e.to.legacy||e.site)continue
+   const id='e'+key(e.from.legacy+'|'+e.to.legacy+'|'+e.kind)
+   lookup.set(id,{key:e.key,title:e.from.title+' → '+e.to.title})
+  }
+  const source=dataView||legacy
+  const orphaned=new Set()
+  const translate=id=>{
+   if(dataView&&visible.has(id))return id
+   if(!dataView&&lookup.has(id))return lookup.get(id).key
+   orphaned.add(id)
+   return id
+  }
+  function copy(raw){
+   const out={...raw}
+   for(const field of ['places','colors','annotations','weights']){
+    out[field]=Object.fromEntries(Object.entries(raw[field]||{}).map(([k,v])=>[translate(k),v]))
+   }
+   out.locks=(raw.locks||[]).map(translate)
+   out.groups=readLayout(raw).groups.map(g=>({...g,edges:g.edges.map(translate)}))
+   return out
+  }
+  const old=source&&readLayout(source)
+  const mapped=old&&copy({...old,mode:source.mode})
+  const oldGraph=key(JSON.stringify([nodes.map(n=>n.legacy).sort(),edges.map(e=>'e'+key(e.from.legacy+'|'+e.to.legacy+'|'+e.kind)).sort()]))
+  const views=readNamedViews(source?.views,readLayout,modes).map(v=>({...v,
+   graph:v.graph===oldGraph?graph:v.graph,layout:copy(v.layout)}))
+  if(!ambiguous.length&&!orphaned.size&&(dataView||!legacy))return
+  repair.hidden=false
+  repair.onclick=()=>{
+   sheet('Review layout',closeWalk())
+   const target=$('body')
+   if(ambiguous.length)target.append(el('p','warning','Repeated definitions · '+ambiguous.join(', ')+'. Confirm ownership before adding a new note.'))
+   if(orphaned.size)target.append(el('p','warning',orphaned.size+' saved references are outside this map or changed. Reopen the original source or recreate the markings on verified targets.'))
+   if(source){
+    for(const [id,entry] of Object.entries(old.annotations)){
+     const title=dataView?nodes.find(n=>n.key===id)?.title:lookup.get(id)?.title
+     target.append(el('p','',(title||'Check target')+' · '+entry.label+' '+entry.note))
+    }
+   }
+   if(!dataView&&legacy&&mapped){
+    target.append(el('p','','An earlier layout used source positions. Check these targets before copying. The original stays available.'))
+    for(const n of nodes)if(n.legacy)target.append(el('div','',n.title+' · '+items.get(n.el.querySelector('[data-id]').dataset.id).path))
+    if(!orphaned.size&&!ambiguous.length&&modes.includes(mapped.mode)){
+     $('actions').append(button('Copy to current map',()=>{
+      if(read(scope)||map.layouts?.[scopeId])return dialog.close()
+      dialog.close()
+      direction.value=mapped.mode
+      view=readLayout(mapped)
+      named=views
+      save();redraw(true)
+      repair.hidden=true
+     },'primary'))
+    }
+   }
+  }
+ }
  function mount(list,links,data,isTrace){
   nodes=list;edges=links;trace=isTrace
   project='traceribbon.layout.1.'+map.version.project_id
   // A web snapshot revision changes on refresh. Its view identity does not.
-  scopeId=key(JSON.stringify([current?.op,current?.args,data?.item?.id],(field,value)=>field==='revision'?undefined:value))
+  scopeId=layoutScope(current?.args,data)
   scope=project+'.'+scopeId
   const saved=trace?null:map.layouts?.[scopeId]
   revision=saved?.revision??null
@@ -149,21 +230,25 @@ function createArranger(scene,redraw,zoom,frameGroup,camera){
   status.textContent=publish.disabled?'Project layouts unavailable · Local edits only':
    dataView?.dirty?(persistent?'Local changes':'Session only'):saved?'Project layout':''
   const seen=new Map()
+  const witnesses=new Map((projection?.items||[]).map(item=>[item.id,item.witness]))
   for(const n of nodes){
    const id=n.identity||n.el.querySelector('[data-id]')?.dataset.id||n.el.textContent
    const count=seen.get(id)||0
    seen.set(id,count+1)
-   n.key='n'+key(id)+'_'+count
+   n.conflict=map.layoutConflicts?.[id]
+   const witness=n.conflict||witnesses.get(id)
+   n.key='n'+key(witness?id+'|'+witness:id)+'_'+count
    n.title=n.el.querySelector('code')?.textContent||'Node'
   }
   for(const e of edges){
    e.key='e'+key(e.from.key+'|'+e.to.key+'|'+e.kind)
-   e.groupKey=e.site?'e'+key(JSON.stringify(e.site)):e.key
+   e.groupKey=e.site&&!e.from.conflict&&!e.to.conflict?'e'+key(JSON.stringify(e.site)):e.key
   }
   graph=key(JSON.stringify([nodes.map(n=>n.key).sort(),edges.map(e=>e.groupKey).sort()]))
   paths.mount(nodes,edges,trace)
   view=readLayout(dataView)
   named=readNamedViews(dataView?.views,readLayout,modes)
+  reviewLegacy(dataView)
   past=[];future=[];paint()
  }
  function readLayout(dataView){
@@ -338,6 +423,7 @@ function createArranger(scene,redraw,zoom,frameGroup,camera){
   select(null)
  }
  function clear(){
+  repair.hidden=true
   organizer.reset()
   cancelAnimationFrame(frame);frame=0
   drag=null

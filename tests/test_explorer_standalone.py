@@ -42,6 +42,38 @@ class StandaloneTests(unittest.TestCase):
             finally:
                 conn.close()
 
+    def test_new_origin_recalls_profile(self):
+        (self.root/'project.godot').write_text('[application]\nrun/main_scene="res://main.tscn"\nrun/main_scene.demo="res://demo.tscn"')
+        for scene in ('main', 'demo'):
+            (self.root/(scene+'.tscn')).write_text('[gd_scene format=3]')
+        key = self.request('/connect', 200, self.launch)['token']
+        summary = self.request('/action', 200, key, dict(operation='initialize', version={}, args={}))
+        demo = summary['launch']['options'][1]['key']
+        payload = dict(operation='save_startup', version=summary['version'], args=dict(key=demo, revision=None))
+        saved = self.request('/action', 200, key, payload)
+        with CanvasServer(self.root) as second:
+            self.addCleanup(second.sessions.shutdown)
+            self.assertNotEqual(second.origin, self.server.origin)
+            _, data = second.dispatch('/connect', 'Bearer '+second.key, {})
+            self.assertEqual(data['map']['startup']['key'], demo)
+        self.request('/action', 409, key, payload)
+        payload['args'] = dict(key=None, revision=saved['revision'])
+        self.assertIsNone(self.request('/action', 200, key, payload)['key'])
+        (self.root/'.flowpilot/startup.json').write_text('{')
+        reopened = self.request('/connect', 200, key)
+        key = reopened['token']
+        startup = reopened['map']['startup']
+        self.assertTrue(startup['damaged'])
+        payload['args'] = dict(key=None, revision=startup['revision'])
+        reset = self.request('/action', 200, key, payload)
+        self.assertIsNone(reset['key'])
+        backup, = (self.root/'.flowpilot').glob('startup-*.bak')
+        self.assertEqual(backup.read_bytes(), b'{')
+        self.request('/action', 409, key, payload)
+        payload['args'] = dict(key=demo, revision=reset['revision'])
+        self.assertEqual(self.request('/action', 200, key, payload)['key'], demo)
+        self.assertEqual(self.request('/connect', 200, key)['map']['startup']['key'], demo)
+
     def test_shell_has_no_private_data(self):
         shell = self.request("/", 200, method="GET")
         for value in (self.launch, self.root.name, "sample.py", "parent.postMessage"):

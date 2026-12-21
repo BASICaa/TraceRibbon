@@ -51,6 +51,46 @@ def read_bytes(path: Path, limit: int) -> bytes:
 
 
 @contextmanager
+def indexing_lock(store):
+    """Reserve a workspace before discovery, including before .flowpilot exists."""
+    store.check_root()
+    if os.name == "nt":
+        import ctypes
+        from ctypes import wintypes
+        api = ctypes.WinDLL("kernel32", use_last_error=True)
+        create = api.CreateMutexW
+        create.argtypes = [ctypes.c_void_p, wintypes.BOOL, wintypes.LPCWSTR]
+        create.restype = wintypes.HANDLE
+        api.CloseHandle.argtypes = api.ReleaseMutex.argtypes = [wintypes.HANDLE]
+        # A non-owner never waits. Windows drops the handle on process exit.
+        identity = digest(encode([store.identity.st_dev, store.identity.st_ino]))
+        ctypes.set_last_error(0)
+        handle = create(None, True, "Local\\TraceRibbon-" + identity)
+        existed = ctypes.get_last_error() == 183
+        if not handle:
+            raise MapError("busy")
+        try:
+            if existed:
+                raise MapError("busy")
+            yield
+        finally:
+            if not existed:
+                api.ReleaseMutex(handle)
+            api.CloseHandle(handle)
+    else:
+        import fcntl
+        fd = os.open(store.root, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError as exc:
+                raise MapError("busy") from exc
+            yield
+        finally:
+            os.close(fd)
+
+
+@contextmanager
 def _lock(marker: Path):
     # Lock outside the marker contents so Windows readers can still check them.
     info = marker.lstat()
@@ -98,6 +138,7 @@ class Store:
         self.binding = digest(encode([os.path.normcase(str(self.root)),
                                       self.identity.st_dev, self.identity.st_ino]))
         self.directory = self.root / ".flowpilot"
+        self.scope = ()
         self.marker = self.directory / "owner.json"
         self.primary = self.directory / "project.json"
         self.backup = self.directory / "recovery.json"
@@ -186,7 +227,7 @@ class Store:
                 pass
             raise
 
-    def commit(self, previous, *, index=None, work=None, validate=None):
+    def commit(self, previous, *, index=None, work=None, validate=None, before_publish=None):
         """Compare and swap. A successful primary replace is the commit point."""
         self.warning = None
         owner = self._owner()
@@ -231,6 +272,8 @@ class Store:
                         raise MapError("revision_conflict")
                 elif self._load(self.primary, owner) != current:
                     raise MapError("revision_conflict")
+                if before_publish:
+                    before_publish()
 
             _replace(self.primary, raw, guard)
             try:

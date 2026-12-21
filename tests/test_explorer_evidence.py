@@ -92,6 +92,36 @@ class EvidenceTests(unittest.IsolatedAsyncioTestCase):
                                                          version={}, args={}))
                 saved = root / ".flowpilot/project.json"
                 before = saved.read_bytes()
+                route = root / "app/api/items/route.ts"
+                route.parent.mkdir(parents=True)
+                route.write_text("export function GET(){}")
+                client = root / "client.ts"
+                client.write_text('fetch("/api/items"); fetch(dynamic); fetch("/SECRET_LITERAL")')
+                routes = await both("routes", "client.ts")
+                self.assertEqual({e["status"] for e in routes["links"]}, {"resolved","unresolved","candidate"})
+                handler = await both("routes", "app/api/items/route.ts")
+                self.assertTrue(handler["partial"])
+                self.assertEqual(handler["coverage"]["uncertain_sites"],1)
+                self.assertEqual(handler["links"][0]["receiver"]["role"], "handler")
+                client.write_text('fetch("/api/items");\n'*13)
+                first = await both("routes", "client.ts")
+                page, rows = first, list(first["links"])
+                while "next_offset" in page:
+                    self.assertEqual(page["next_offset"], len(rows))
+                    page = await both("routes", "client.ts", version=first["version"], offset=len(rows))
+                    self.assertTrue(page["links"])
+                    rows.extend(page["links"])
+                self.assertEqual(len(rows), 26)
+                self.assertEqual([e["line"] for e in rows if e["status"]=="candidate"], list(range(1,14)))
+                await both("routes","client.ts","invalid_request",offset=12)
+                for bad in (-1, True, 999):
+                    await both("routes","client.ts","invalid_request",offset=bad,version=first["version"])
+                client.write_text('const {fetch}=fake; fetch("/api/items")')
+                await both("routes","client.ts","stale_snapshot",offset=12,version=first["version"])
+                await both("routes", "client.ts", "stale_snapshot", version=routes["version"])
+                self.assertEqual((await both("routes", "client.ts"))["links"][0]["status"], "unresolved")
+                (root/"repeat.gd").write_text("signal tick\nfunc send():\n    pass\nfunc send():\n    pass\nfunc setup():\n    tick.connect(send)\n")
+                self.assertEqual((await both("signals","repeat.gd"))["links"][0]["resolution"], "ambiguous")
                 callers = await both("callers", "price.fee")
                 site, = callers["links"]
                 self.assertEqual((site["path"], site["line"], site["caller"]["name"]),
