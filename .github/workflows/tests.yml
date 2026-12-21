@@ -35,7 +35,7 @@ jobs:
       - run: npm install --no-save --package-lock=false playwright@1.62.1
       - run: node checks/explorer-browser.mjs (Get-Command python.exe).Source --studio
       - run: node checks/explorer-browser.mjs (Get-Command python.exe).Source --layout
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: windows-preview
           path: dist/TraceRibbon-*
