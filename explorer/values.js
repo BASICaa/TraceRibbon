@@ -99,7 +99,7 @@ async function openValues(runId){
  const panel=el('div','valuePanel')
  body.append(selectors,panel)
  if(catalog.limited)body.append(el('small','warning','Partial recording. Values beyond the capture limit are missing.'))
- body.append(el('small','','Private session · Only observed values can establish a difference. Line events are recorded before execution.'))
+ body.append(el('small','','Private session · First difference means the earliest comparable observed change. Missing values are unknown. Line events are recorded before execution.'))
  let generation=0,timer
  function clear(){
   generation++
@@ -137,8 +137,8 @@ async function openValues(runId){
   const play=button(single?'Play':'Play both',()=>playing?pause():start(),'primary')
   const prev=tool('Previous step','previous',()=>go(index-1),true)
   const next=tool('Next step','next',()=>go(index+1),true)
-  holdStep(prev,()=>go(index-1),()=>index===first)
-  holdStep(next,()=>go(index+1),()=>index===first)
+  holdStep(prev,live=>go(index-1,false,live),()=>index===first)
+  holdStep(next,live=>go(index+1,false,live),()=>index===first)
   const slider=el('input')
   slider.type='range';slider.min=1;slider.max=rows.length
   slider.setAttribute('aria-label','Comparison step')
@@ -209,12 +209,12 @@ async function openValues(runId){
    playing=false
    play.textContent=single?'Play':'Play both'
   }
-  async function go(n,auto=false){
+  async function go(n,auto=false,live=()=>true){
    if(!auto)pause()
    const seq=++serial
    try{await request('value_check')}
    catch{if(ticket===generation)unavailable();return}
-   if(ticket!==generation||seq!==serial)return
+   if(ticket!==generation||seq!==serial||!live())return
    show(n)
    if(playing&&n!==first&&n<rows.length-1)timer=setTimeout(()=>go(n+1,true),1050)
    else pause()

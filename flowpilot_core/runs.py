@@ -10,12 +10,12 @@ import tempfile
 from pathlib import Path
 from time import monotonic
 
-from . import values
+from . import values, runtime
 from .project import _sources
 from .store import MapError
 
 TIME_LIMIT = 5
-EVENT_LIMIT = 500
+EVENT_LIMIT = runtime.LIMIT
 TTL = 120
 WORKER = Path(__file__).with_name('trace_worker.py')
 
@@ -135,6 +135,7 @@ class RunSession:
                     output.write(raw)
             if monotonic() >= request['deadline']:
                 raise MapError('expired_request')
+            request["files"]={p:dict(info,line_count=len(sources[p].splitlines())) for p,info in app.index["files"].items()}
             return self.launch(app, request)
         except BaseException:
             directory.cleanup()
@@ -161,7 +162,7 @@ class RunSession:
             run['state'] = 'start_failed'
             return run.copy()
         thread = threading.Thread(target=self.collect, args=(self.process, request['directory'], run,
-                                  app.index['files'], monotonic(), plan), daemon=False)
+                                  request['files'], monotonic(), plan), daemon=False)
         try:
             thread.start()
         except RuntimeError:
@@ -200,9 +201,14 @@ class RunSession:
             with self.lock:
                 if run['state'] == 'canceling':
                     result = dict(state='canceled', cleanup_warning=result.get('cleanup_warning', False))
-                if 'observations' in result:
-                    self.captures.append(dict(run=run, policy=plan, samples=result.pop('observations')))
+                samples=result.pop('observations',None)
                 run.update(result, duration_ms=round((monotonic()-started)*1000))
+                if run["state"]!="canceled":
+                    finalize_trace(run,files)
+                    if samples is not None:
+                        self.captures.append(dict(run=run,policy=plan,samples={
+                            i:v for i,v in samples.items() if i<len(run["events"]) and not run["events"][i].get("gap")
+                        }))
                 self.process = None
 
     def cancel(self, app, run_id):
@@ -233,8 +239,23 @@ class RunSession:
             try:
                 app.project._fresh(run['snapshot'])
             except MapError:
+                run.pop('timeline',None)
                 run.update(stale=True, events=[], failure=None, incomplete=True)
         return run
+
+
+def finalize_trace(run,files):
+    """Project only validated frames. Reserve the last slot for a terminal gap."""
+    run["timeline"]=runtime.python_trace(run,files)
+    for index,event in enumerate(run["timeline"]["events"]):
+        if event["kind"]=="gap" and event["reason"]!="unobserved":
+            del run["events"][index:]
+            run.update(incomplete=True,failure=None)
+            for frame in run["events"]:
+                for key in ("into","out","over"):
+                    if frame.get(key,-1)>=index:
+                        frame.pop(key)
+            break
 
 
 def decode_trace(raw, files, plan=None):

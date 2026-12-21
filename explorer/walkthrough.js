@@ -45,6 +45,7 @@ function library(){
  if(!map)return
  sheet('Tours',closeWalk())
  studio.library(body)
+ for(const path of actionTours)body.append(button('Action tour · '+path.steps[0].name+' → '+path.steps.at(-1).name,()=>showAction(path,0,true),'entry'))
  if(request)body.append(checkDraft())
  for(const r of map.routes){
   const b=button(r.question,()=>openRoute(r.id),'entry')

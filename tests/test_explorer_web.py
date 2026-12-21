@@ -106,3 +106,40 @@ class WebTests(unittest.TestCase):
         self.assertTrue(all(not s["target"] for s in sites))
         with self.assertRaises(MapError):
             self.app.web("../api.js")
+
+class ComponentEvidence(unittest.TestCase):
+    def test_controls_and_design(self):
+        files = {k:v.encode() for k,v in FILES.items()}
+        files.update({'layout.tsx':b'import "./globals.css";import "./shell.css";function Shell(){return <button className="btn"/>}',
+                      'globals.css':b'.btn{color:red}', 'shell.css':b'.btn{color:black} @font-face{src:url("./ui.woff2")}',
+                      'ui.woff2':b'font','mark.png':b'bad',
+                      'a.html':b'<script src="./click.js"></script><button onclick="save()"></button><img src="mark.png"><img src="mark.png">',
+                      'click.js':b'function save(){}'})
+        g=WebIndex(files)
+        g.resolve()
+        def outgoing(path,verb):
+            return [e for e in g.links if e['path']==path and e['verb']==verb]
+        self.assertEqual(len(outgoing('layout.tsx','imports')),2)
+        edge,=outgoing('layout.tsx','styles')
+        self.assertEqual(len(edge['candidates']),2)
+        self.assertIsNone(edge['target'])
+        self.assertEqual(g.nodes[outgoing('shell.css','shows')[0]['target']]['type'],'font')
+        for path,name in [('a.html','save'),('Pay.jsx','confirm')]:
+            edge,=outgoing(path,'handles')
+            self.assertEqual(g.nodes[edge['source']]['type'],'control')
+            self.assertEqual(g.nodes[edge['target']]['name'],name)
+        behavior,design=[g.view(g.files['a.html'],'v',0,0,lens=l) for l in ('behavior','design')]
+        self.assertFalse(any(e['verb']=='shows' for e in behavior['edges']))
+        self.assertEqual([e['size'] for e in design['edges']],[2])
+        for page in [behavior,design]:
+            counts=page['counts']
+            self.assertEqual(counts['groups'],page['total']+counts['filtered_groups'])
+            self.assertEqual(counts['sites'],sum(e['size'] for e in page['edges'])+counts['filtered_sites'])
+        self.assertEqual(behavior['counts']['filtered_sites'],2)
+    def test_scoped_handlers(self):
+        g=WebIndex({'a.jsx':b'function ping(x){} function save(){} function App(){return <Pay onClick={save}/>;} function Pay(props){ping(props);return <button onClick={props.onClick}/>;} function unrelated(){}',
+                    'index.html':b'<script type="module" src="./app.js"></script><button onclick="save()"></button>',
+                    'app.js':b'function save(){}'})
+        g.resolve()
+        self.assertIn('unrelated',[g.nodes[e['target']]['name'] for e in g.links if e['verb']=='defines'])
+        self.assertEqual([bool(e['target']) for e in g.links if e['verb']=='handles'],[True,True,False])

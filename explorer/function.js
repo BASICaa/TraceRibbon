@@ -2,8 +2,19 @@
 const isFunction=s=>s?.kind==='function'||s?.kind==='method'
 const openFunction=s=>jump({op:'function',args:{symbol_id:s.id}})
 const chooseFunction=()=>pickDefinition('Choose a function or method','',openFunction,true)
-$('functionView').onclick=()=>isFunction(selected?.item)?openFunction(selected.item):chooseFunction()
+const logicType=type=>['function','method','component','signal','class','interface','record','struct'].includes(type)
+function openLogic(key){
+ const {revision,layer}=current.args
+ return jump({op:'logic',args:{logic:true,key,revision,layer}})
+}
+$('functionView').onclick=()=>current?.op==='logic'?null:current?.op==='web'?
+ (logicType(projection.focus.type)?openLogic(projection.focus.id):resourceCatalog()):isFunction(selected?.item)?openFunction(selected.item):chooseFunction()
 async function chooseMode(next){
+ if(current?.op==='logic'){
+  const prior=stack.findLastIndex(s=>s.op==='web')
+  if(prior>=0)await restoreAt(prior)
+  else await webOpen(current.args.key,current.args.revision)
+ }
  if(current?.op==='function'){
   const id=projection.item.id,prev=stack.at(-1)
   if(prev?.op==='inspect'&&prev.args.symbol_id===id)await back()
@@ -13,7 +24,7 @@ async function chooseMode(next){
 }
 
 function renderFunction(){
- const root=$('logic'),active=current?.op==='function'
+ const root=$('logic'),active=['function','logic'].includes(current?.op)
  root.replaceChildren()
  root.hidden=!active
  $('surface').classList.toggle('inside',active)
@@ -25,9 +36,10 @@ function renderFunction(){
  const header=el('div','logicHeading'),title=el('h2','',item.name)
  title.tabIndex=-1
  header.append(symbolIcon(item),title)
- if(annotation)header.append(el('code','resultType','→ '+annotation))
+ if(annotation&&annotation!=='unknown')header.append(el('code','resultType','→ '+annotation))
  const caption=el('small','logicCaption',(asynchronous?'Async · ':'')+'Static source · '+item.path+' · L'+item.line+'–'+item.end)
  root.append(header,caption)
+ if(projection.foreign)root.append(el('small','logicLimit','Static possibilities · no execution observed. Quoted values and comments masked.'))
  if(doc){
   const words=el('p','logicDoc')
   words.append(el('span','','Docstring'),document.createTextNode(doc))
@@ -41,15 +53,30 @@ function renderFunction(){
  side.append(el('h3','','Source'),pre)
  if(item.truncated)side.append(el('small','logicLimit','Partial source · select a step to see its excerpt.'))
  const origins=el('div','origins')
- origins.append(el('h3','','Called by · '+callerCount))
+ if(projection.foreign){
+  for(const [name,links] of [['Inbound',projection.inbound],...(projection.members?[['Members',projection.declared]]:[]),['Outbound',projection.outbound]]){
+   origins.append(el('h3','',name+' · '+links.length))
+   for(const link of links){
+    const b=button('',()=>logicType(link.type)?openLogic(link.id):webOpen(link.id,current.args.revision),'origin')
+    b.disabled=!link.id
+    const c=link.connection
+    const name=c?(c.sender||'Unknown node')+' · '+(c.signal||'Unknown signal'):link.name
+    b.append(el('code',c?'registration':'',name),el('small','',(c?'Registered':link.verb)+' · '+link.status+' · '+webLocation(link)))
+    origins.append(b)
+   }
+  }
+  if(projection.more)origins.append(el('small','','First 96 links per direction.'))
+ }else{
+ origins.append(el('h3','',callerCount?'Called by · '+callerCount:'Callers'))
  for(const {caller,line,expression} of callers){
   const link=button('',()=>isFunction(caller)?openFunction(caller):visit(caller.id),'origin')
   link.append(el('code','',caller.name),icon('arrow'),el('small','',caller.path+' · L'+line),
    el('code','argument',expression))
   origins.append(link)
  }
- if(!callers.length)origins.append(el('small','','No confirmed callers in this map.'))
+ if(!callers.length)origins.append(el('small','','No confirmed callers in this map. Dynamic calls may be missing.'))
  if(callers.length<callerCount)origins.append(el('small','','Showing the first '+callers.length+' call sites.'))
+ }
  side.append(origins)
  columns.append(outline,side)
  root.append(columns)
@@ -111,7 +138,7 @@ function renderFunction(){
  }
  if(limited)outline.append(el('small','logicLimit','Outline limited to 96 entries. More code may follow.'))
  select(Math.min(current.step,Math.max(steps.length-1,0)))
- summaryControls(header,summary,projection,n=>select(steps.findIndex(s=>s.line<=n&&s.end>=n),n))
+ if(!projection.foreign)summaryControls(header,summary,projection,n=>select(steps.findIndex(s=>s.line<=n&&s.end>=n),n))
  title.focus({preventScroll:true})
  if(title.getBoundingClientRect().top<0)root.scrollIntoView({block:'start'})
  return true

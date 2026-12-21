@@ -179,7 +179,7 @@ export async function testLayout(app,messages,reopen,root,propose){
  }
  await precision(app,reopen)
  await narrowLock(app,reopen)
- await annotations(app,reopen)
+ await annotations(app,reopen,root)
  await namedViews(app,reopen)
  await pathGroups(app,reopen,root)
  assert.deepEqual(messages,[])
@@ -445,7 +445,7 @@ async function pathGroups(app,reopen,root){
  console.log('Path grouping, filtering, evidence recovery, editing, reload, keyboard and stale members passed')
 }
 
-async function annotations(app,reopen){
+async function annotations(app,reopen,root){
  const {p,$}=await app(1230)
  const fee=$('.tile').filter({hasText:'parcel.fee'}).first()
  const apply=async(label,note)=>{
@@ -503,6 +503,42 @@ async function annotations(app,reopen){
  await $('#saveLayout').click()
  await $('#layoutStatus').filter({hasText:'Saved to project'}).waitFor()
  await p.close()
+ await reopen()
+ const rule=join(root,'parcel.py'),original=readFileSync(rule,'utf8')
+ const replacement='def fee(amount): return 99\n'
+ writeFileSync(rule,replacement+original.replace('def fee(', 'def old_fee('))
+ await reopen()
+ const split=await app(1230)
+ await split.$('.tile').filter({hasText:'parcel.old_fee'}).first().waitFor()
+ assert.equal(await split.$('.tile[data-paint=blue],.authorTag').count(),0)
+ await split.p.close()
+ writeFileSync(rule,replacement+original)
+ await reopen()
+ const collision=await app(1230)
+ await collision.$('.tile').filter({hasText:'parcel.fee'}).first().waitFor()
+ assert.equal(await collision.$('.tile[data-paint=blue],.authorTag').count(),0)
+ await collision.$('#mapTools button').filter({hasText:'Review layout'}).click()
+ assert.match(await collision.$('#body').innerText(),/Delivery rule/)
+ await collision.p.keyboard.press('Escape')
+ await collision.p.close()
+ writeFileSync(rule,replacement)
+ await reopen()
+ const survivor=await app(1230)
+ const r=survivor.$
+ await r('#arrange').click()
+ await r('.tile').filter({hasText:'parcel.fee'}).first().locator('.node').click()
+ await r('#swatches [value=blue]').click()
+ await r('#annotate').click()
+ await r('#body input').fill('Surviving rule')
+ await r('#actions .primary').click()
+ await r('#arrange').click()
+ const before=await r('body').evaluate(()=>map.version.snapshot_id)
+ writeFileSync(rule,'\n'+replacement)
+ await r('#refresh').click()
+ await survivor.p.frames()[1].waitForFunction(old=>map.version.snapshot_id!==old,before)
+ await r('.tile[data-paint=blue] .authorTag').filter({hasText:'Surviving rule'}).waitFor()
+ await survivor.p.close()
+ writeFileSync(rule,'\n'+original)
  await reopen()
  const fresh=await app(320),q=fresh.$
  await q('#theme').click()
